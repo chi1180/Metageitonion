@@ -15,9 +15,9 @@ use crate::game::START_SFEN;
 
 #[derive(Debug, Error)]
 pub enum EngineError {
-    #[error("エンジンの起動に失敗しました: {0}")]
+    #[error("Failed to start engine: {0}")]
     Spawn(#[from] std::io::Error),
-    #[error("エンジンからの応答がタイムアウトしました")]
+    #[error("Engine response timed out")]
     Timeout,
 }
 
@@ -123,7 +123,7 @@ impl EngineProcess {
     pub fn send(&self, line: impl Into<String>) {
         let line = line.into();
         if self.stdin_tx.send(line).is_err() {
-            tracing::warn!(target: "usi", "エンジンへの送信に失敗しました");
+            tracing::warn!(target: "usi", "Failed to send to engine");
         }
     }
 

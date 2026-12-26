@@ -238,7 +238,7 @@ impl PieceKind {
             Self::Bishop => 'B',
             Self::Rook => 'R',
             Self::King => 'K',
-            _ => unreachable!("unpromote は基本駒を返す"),
+            _ => unreachable!("unpromote only returns base pieces"),
         }
     }
 }

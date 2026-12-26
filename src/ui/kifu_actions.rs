@@ -8,7 +8,7 @@ use super::dialogs::show_alert;
 /// 保存先を選んで棋譜を書き出す。
 pub fn export_kifu(parent: &impl IsA<gtk::Window>, record: KifuRecord, default_name: &str) {
     let file_dialog = gtk::FileDialog::new();
-    file_dialog.set_title("棋譜を保存");
+    file_dialog.set_title("Save Kifu");
     file_dialog.set_initial_name(Some(default_name));
     file_dialog.set_modal(true);
     let parent_widget: gtk::Widget = parent.as_ref().clone().upcast();
@@ -17,19 +17,15 @@ pub fn export_kifu(parent: &impl IsA<gtk::Window>, record: KifuRecord, default_n
             return;
         };
         let Some(path) = file.path() else {
-            show_alert(
-                &parent_widget,
-                "棋譜の保存",
-                "保存先のパスを取得できませんでした。",
-            );
+            show_alert(&parent_widget, "Save Kifu", "Could not get the save path.");
             return;
         };
         let format = KifuFormat::from_extension(&path).unwrap_or(KifuFormat::Kif);
         if path.extension().is_some() && KifuFormat::from_extension(&path).is_none() {
             show_alert(
                 &parent_widget,
-                "棋譜の保存",
-                "拡張子は .kif / .csa / .sfen のいずれかを指定してください。",
+                "Save Kifu",
+                "Use one of the extensions .kif, .csa or .sfen.",
             );
             return;
         }
@@ -38,15 +34,15 @@ pub fn export_kifu(parent: &impl IsA<gtk::Window>, record: KifuRecord, default_n
                 if let Err(err) = std::fs::write(&path, text) {
                     show_alert(
                         &parent_widget,
-                        "棋譜の保存",
-                        &format!("ファイルを書き込めませんでした: {err}"),
+                        "Save Kifu",
+                        &format!("Could not write file: {err}"),
                     );
                 }
             }
             Err(err) => show_alert(
                 &parent_widget,
-                "棋譜の保存",
-                &format!("棋譜を書き出せませんでした: {err}"),
+                "Save Kifu",
+                &format!("Could not export kifu: {err}"),
             ),
         }
     });
@@ -55,7 +51,7 @@ pub fn export_kifu(parent: &impl IsA<gtk::Window>, record: KifuRecord, default_n
 /// ファイルを選んで棋譜を読み込む。
 pub fn import_kifu<F: Fn(KifuRecord) + 'static>(parent: &impl IsA<gtk::Window>, on_loaded: F) {
     let file_dialog = gtk::FileDialog::new();
-    file_dialog.set_title("棋譜を開く");
+    file_dialog.set_title("Open Kifu");
     file_dialog.set_modal(true);
     let parent_widget: gtk::Widget = parent.as_ref().clone().upcast();
     let on_loaded = std::rc::Rc::new(on_loaded);
@@ -64,11 +60,7 @@ pub fn import_kifu<F: Fn(KifuRecord) + 'static>(parent: &impl IsA<gtk::Window>, 
             return;
         };
         let Some(path) = file.path() else {
-            show_alert(
-                &parent_widget,
-                "棋譜を開く",
-                "ファイルのパスを取得できませんでした。",
-            );
+            show_alert(&parent_widget, "Open Kifu", "Could not get the file path.");
             return;
         };
         let text = match std::fs::read_to_string(&path) {
@@ -76,8 +68,8 @@ pub fn import_kifu<F: Fn(KifuRecord) + 'static>(parent: &impl IsA<gtk::Window>, 
             Err(err) => {
                 show_alert(
                     &parent_widget,
-                    "棋譜を開く",
-                    &format!("ファイルを読み込めませんでした: {err}"),
+                    "Open Kifu",
+                    &format!("Could not read file: {err}"),
                 );
                 return;
             }
@@ -87,8 +79,8 @@ pub fn import_kifu<F: Fn(KifuRecord) + 'static>(parent: &impl IsA<gtk::Window>, 
             Ok(record) => on_loaded(record),
             Err(err) => show_alert(
                 &parent_widget,
-                "棋譜を開く",
-                &format!("棋譜を解析できませんでした: {err}"),
+                "Open Kifu",
+                &format!("Could not parse kifu: {err}"),
             ),
         }
     });

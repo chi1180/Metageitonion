@@ -8,7 +8,7 @@ template $MetageitonionWindow : Adw.ApplicationWindow {
 
   content: Adw.NavigationSplitView {
     sidebar: Adw.NavigationPage {
-      title: _("棋譜と解析");
+      title: _("Moves & Analysis");
       child: Adw.ToolbarView {
         [top]
         Adw.HeaderBar {
@@ -19,7 +19,7 @@ template $MetageitonionWindow : Adw.ApplicationWindow {
         content: Gtk.Stack sidebar_stack {
           Gtk.StackPage {
             name: "moves";
-            title: _("棋譜");
+            title: _("Moves");
             child: Gtk.ScrolledWindow {
               vexpand: true;
               child: Gtk.ListView move_list_view {
@@ -29,14 +29,14 @@ template $MetageitonionWindow : Adw.ApplicationWindow {
           }
           Gtk.StackPage {
             name: "analysis";
-            title: _("解析");
+            title: _("Analysis");
             child: $AnalysisPanel analysis_panel {};
           }
         };
       };
     };
     content: Adw.NavigationPage {
-      title: _("対局");
+      title: _("Game");
       child: Adw.ToolbarView {
         [top]
         Adw.HeaderBar {
@@ -44,82 +44,88 @@ template $MetageitonionWindow : Adw.ApplicationWindow {
           Gtk.MenuButton {
             icon-name: "open-menu-symbolic";
             menu-model: main_menu;
-            tooltip-text: _("メインメニュー");
+            tooltip-text: _("Main menu");
           }
           [end]
           Gtk.Box {
             spacing: 6;
             Gtk.ToggleButton flip_button {
               icon-name: "object-flip-horizontal-symbolic";
-              tooltip-text: _("盤面を反転");
+              tooltip-text: _("Flip board");
             }
             Gtk.Button new_game_button {
               icon-name: "list-add-symbolic";
-              tooltip-text: _("新規対局");
+              tooltip-text: _("New game");
             }
           }
         }
         content: Gtk.Box {
           orientation: vertical;
           spacing: 6;
-          margin-top: 8;
-          margin-bottom: 8;
-          margin-start: 12;
-          margin-end: 12;
+          margin-top: 6;
+          margin-bottom: 6;
+          margin-start: 10;
+          margin-end: 10;
+          hexpand: true;
+          vexpand: true;
           Gtk.Box {
             orientation: horizontal;
-            spacing: 8;
-            halign: center;
-            $HandWidget white_hand {}
-          }
-          Gtk.Box {
-            orientation: horizontal;
-            spacing: 12;
-            halign: center;
-            $BoardWidget board {}
+            spacing: 14;
+            hexpand: true;
+            vexpand: true;
+            Gtk.Box {
+              orientation: vertical;
+              spacing: 6;
+              hexpand: true;
+              vexpand: true;
+              $HandWidget white_hand {
+                hexpand: true;
+              }
+              $BoardWidget board {
+                hexpand: true;
+                vexpand: true;
+              }
+              $HandWidget black_hand {
+                hexpand: true;
+              }
+            }
             Gtk.Box {
               orientation: vertical;
               spacing: 8;
               valign: center;
-              width-request: 150;
+              width-request: 170;
               Gtk.Button resign_button {
-                label: _("投了");
+                label: _("Resign");
                 styles ["destructive-action"]
               }
               Gtk.Button abort_button {
-                label: _("中断");
+                label: _("Abort");
               }
               Gtk.Label status_label {
                 wrap: true;
                 justify: center;
-                max-width-chars: 22;
+                max-width-chars: 24;
               }
               Gtk.Label result_label {
                 wrap: true;
                 justify: center;
-                max-width-chars: 22;
+                max-width-chars: 24;
                 styles ["heading"]
               }
             }
           }
           Gtk.Box {
             orientation: horizontal;
-            spacing: 8;
-            halign: center;
-            $HandWidget black_hand {}
-          }
-          Gtk.Box {
-            orientation: horizontal;
             spacing: 4;
             halign: center;
-            margin-top: 4;
+            margin-top: 2;
             Gtk.Button first_button {
               icon-name: "go-first-symbolic";
-              tooltip-text: _("最初へ");
+              tooltip-text: _("First position");
             }
             Gtk.Button prev_button {
               icon-name: "go-previous-symbolic";
-              tooltip-text: _("1手戻る");
+              tooltip-text: _("Previous move");
             }
             Gtk.Label nav_label {
               margin-start: 8;
@@ -128,11 +134,11 @@ template $MetageitonionWindow : Adw.ApplicationWindow {
             }
             Gtk.Button next_button {
               icon-name: "go-next-symbolic";
-              tooltip-text: _("1手進む");
+              tooltip-text: _("Next move");
             }
             Gtk.Button last_button {
               icon-name: "go-last-symbolic";
-              tooltip-text: _("最後へ");
+              tooltip-text: _("Last position");
             }
           }
         };
@@ -145,29 +151,29 @@ template $MetageitonionWindow : Adw.ApplicationWindow {
 menu main_menu {
   section {
     item {
-      label: _("新規対局");
+      label: _("New Game");
       action: "win.new-game";
     }
     item {
-      label: _("棋譜を開く");
+      label: _("Open Kifu…");
       action: "win.import-kifu";
     }
     item {
-      label: _("棋譜を保存");
+      label: _("Save Kifu…");
       action: "win.export-kifu";
     }
   }
   section {
     item {
-      label: _("対局履歴");
+      label: _("Game History");
       action: "win.show-history";
     }
     item {
-      label: _("エンジン管理");
+      label: _("Engine Manager");
       action: "win.manage-engines";
     }
     item {
-      label: _("設定");
+      label: _("Preferences");
       action: "win.preferences";
     }
   }

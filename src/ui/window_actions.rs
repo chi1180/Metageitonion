@@ -156,8 +156,8 @@ impl MetageitonionWindow {
                 }
                 Err(err) => show_alert(
                     &parent,
-                    "データベースエラー",
-                    &format!("エンジン一覧を読み込めませんでした: {err}"),
+                    "Database error",
+                    &format!("Could not load engines: {err}"),
                 ),
             }
         });
@@ -213,8 +213,8 @@ impl MetageitonionWindow {
         let Some(record) = record else {
             show_alert(
                 &self.parent_widget(),
-                "棋譜の保存",
-                "保存できる対局や棋譜がありません。",
+                "Save Kifu",
+                "There is no game or kifu to save.",
             );
             return;
         };
@@ -314,9 +314,9 @@ impl MetageitonionWindow {
         let weak = self.downgrade();
         confirm(
             &self.parent_widget(),
-            "投了",
-            "投了して負けを確定しますか？",
-            "投了",
+            "Resign",
+            "Resign and mark this game as a loss?",
+            "Resign",
             true,
             move || {
                 if let Some(w) = weak.upgrade() {

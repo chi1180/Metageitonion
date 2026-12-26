@@ -39,7 +39,7 @@ impl Position {
 
     /// 平手初期局面。
     pub fn startpos() -> Self {
-        let mut pos = Self::from_sfen(START_SFEN).expect("START_SFEN は妥当な SFEN");
+        let mut pos = Self::from_sfen(START_SFEN).expect("START_SFEN is a valid SFEN");
         pos.history = vec![pos.hash()];
         pos
     }

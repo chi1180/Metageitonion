@@ -2,7 +2,7 @@
 name = "metageitonion"
 version = "0.1.0"
 edition = "2024"
-description = "GNOME 向け USI エンジン対局将棋アプリ"
+description = "GNOME shogi app for playing against USI engines"
 license = "GPL-3.0-or-later"
 
 [[bin]]

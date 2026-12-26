@@ -1,6 +1,6 @@
 fn main() {
     if let Err(err) = metageitonion::app::run() {
-        eprintln!("起動に失敗しました: {err:#}");
+        eprintln!("Failed to start: {err:#}");
         std::process::exit(1);
     }
 }

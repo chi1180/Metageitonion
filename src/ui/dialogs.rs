@@ -22,7 +22,7 @@ pub fn confirm<F: Fn() + 'static>(
     on_confirm: F,
 ) {
     let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-    dialog.add_response("cancel", "キャンセル");
+    dialog.add_response("cancel", "Cancel");
     dialog.add_response("confirm", confirm_label);
     if destructive {
         dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
@@ -42,11 +42,11 @@ pub fn confirm<F: Fn() + 'static>(
 
 pub fn choose_promotion<F: Fn(bool) + 'static>(parent: &impl IsA<gtk::Widget>, on_choice: F) {
     let dialog = adw::AlertDialog::new(
-        Some("成りますか？"),
-        Some("この手は成ることができます。成るか成らないかを選んでください。"),
+        Some("Promote?"),
+        Some("This move can promote. Choose whether to promote."),
     );
-    dialog.add_response("promote", "成る");
-    dialog.add_response("no-promote", "成らない");
+    dialog.add_response("promote", "Promote");
+    dialog.add_response("no-promote", "Don't promote");
     dialog.set_response_appearance("promote", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("promote"));
     dialog.set_close_response("no-promote");
@@ -59,10 +59,10 @@ pub fn choose_promotion<F: Fn(bool) + 'static>(parent: &impl IsA<gtk::Widget>, o
 
 pub fn show_foul(parent: &impl IsA<gtk::Widget>, reason: FoulReason) {
     let body = format!(
-        "反則手が指されたため、盤面は変更せずに敗北が確定しました。\n\n理由: {}",
+        "A foul move was played. The game is lost without changing the board.\n\nReason: {}",
         foul_reason_text(reason)
     );
-    show_alert(parent, "反則負け", &body);
+    show_alert(parent, "Foul loss", &body);
 }
 
 pub fn show_result(
@@ -72,19 +72,19 @@ pub fn show_result(
     human_won: bool,
 ) {
     let heading = if result == GameResult::Draw {
-        "引き分け"
+        "Draw"
     } else if human_won {
-        "あなたの勝ちです"
+        "You win"
     } else {
-        "あなたの負けです"
+        "You lose"
     };
-    let body = format!("結果: {}", result_text(Some(result), Some(reason)));
+    let body = format!("Result: {}", result_text(Some(result), Some(reason)));
     show_alert(parent, heading, &body);
 }
 
 pub fn show_engine_error(parent: &impl IsA<gtk::Widget>, detail: &str) {
-    let body = format!("エンジンに問題が発生したため、対局を中断しました。\n\n{detail}");
-    show_alert(parent, "エンジンエラー", &body);
+    let body = format!("The game was aborted because of an engine problem.\n\n{detail}");
+    show_alert(parent, "Engine error", &body);
 }
 
 /// タイトル・ヘッダーバー・設定ページを持つフォーム用ダイアログ。

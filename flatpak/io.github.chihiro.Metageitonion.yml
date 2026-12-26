@@ -10,7 +10,7 @@ finish-args:
   - --socket=fallback-x11
   - --device=dri
   - --filesystem=xdg-data/metageitonion:create
-  # ホスト側の USI エンジンを flatpak-spawn --host で起動するために必要。
+  # Needed to launch host USI engines with flatpak-spawn --host.
   - --talk-name=org.freedesktop.Flatpak
 
 modules:

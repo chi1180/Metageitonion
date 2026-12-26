@@ -11,11 +11,11 @@ use crate::game::{Move, Position, PositionError, START_SFEN};
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum KifuError {
-    #[error("棋譜の解析に失敗しました: {0}")]
+    #[error("Failed to parse kifu: {0}")]
     Parse(String),
-    #[error("不正な指し手です: {0}")]
+    #[error("Illegal move: {0}")]
     IllegalMove(String),
-    #[error("局面の解析に失敗しました: {0}")]
+    #[error("Failed to parse position: {0}")]
     Position(#[from] PositionError),
 }
 

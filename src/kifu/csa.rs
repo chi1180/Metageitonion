@@ -14,7 +14,7 @@ pub fn write_csa(record: &KifuRecord) -> Result<String, KifuError> {
     for rank in 1..=9u8 {
         out.push_str(&format!("P{rank}"));
         for file in (1..=9u8).rev() {
-            let sq = Square::new(file, rank).expect("1..=9 は妥当");
+            let sq = Square::new(file, rank).expect("1..=9 is valid");
             out.push_str(&cell_to_csa(pos.piece_at(sq)));
         }
         out.push('\n');
@@ -46,9 +46,9 @@ pub fn write_csa(record: &KifuRecord) -> Result<String, KifuError> {
                 format!("{sign}00{}{}{}", to.file(), to.rank(), piece_code(kind))
             }
             Move::Normal { from, to, promote } => {
-                let piece = pos
-                    .piece_at(from)
-                    .ok_or_else(|| KifuError::IllegalMove("移動元に駒がありません".into()))?;
+                let piece = pos.piece_at(from).ok_or_else(|| {
+                    KifuError::IllegalMove("No piece on the source square".into())
+                })?;
                 let kind = if promote {
                     piece.kind.promote().unwrap_or(piece.kind)
                 } else {
@@ -124,7 +124,7 @@ pub fn read_csa(text: &str) -> Result<KifuRecord, KifuError> {
         sfen
     } else {
         if !has_position_lines {
-            return Err(KifuError::Parse("CSA に初期局面がありません".into()));
+            return Err(KifuError::Parse("CSA has no initial position".into()));
         }
         let side = move_lines
             .first()
@@ -148,7 +148,9 @@ pub fn read_csa(text: &str) -> Result<KifuRecord, KifuError> {
 
 fn parse_board_row(rank: u8, rest: &str, board: &mut [Option<Piece>; 81]) -> Result<(), KifuError> {
     if !(1..=9).contains(&rank) || rest.chars().count() < 27 {
-        return Err(KifuError::Parse(format!("盤面行が不正です: P{rank}{rest}")));
+        return Err(KifuError::Parse(format!(
+            "Invalid board row: P{rank}{rest}"
+        )));
     }
     let cells: Vec<&str> = rest
         .as_bytes()
@@ -158,9 +160,9 @@ fn parse_board_row(rank: u8, rest: &str, board: &mut [Option<Piece>; 81]) -> Res
         .collect();
     for (i, cell) in cells.iter().enumerate() {
         let file = 9 - i as u8;
-        let sq = Square::new(file, rank).expect("1..=9 は妥当");
+        let sq = Square::new(file, rank).expect("1..=9 is valid");
         let piece =
-            parse_cell(cell).ok_or_else(|| KifuError::Parse(format!("セルが不正です: {cell}")))?;
+            parse_cell(cell).ok_or_else(|| KifuError::Parse(format!("Invalid cell: {cell}")))?;
         board[sq.index()] = piece;
     }
     Ok(())
@@ -169,15 +171,15 @@ fn parse_board_row(rank: u8, rest: &str, board: &mut [Option<Piece>; 81]) -> Res
 fn parse_hand_line(rest: &str, color: Color, hands: &mut [[u8; 7]; 2]) -> Result<(), KifuError> {
     let bytes = rest.as_bytes();
     if !bytes.len().is_multiple_of(4) {
-        return Err(KifuError::Parse(format!("持ち駒行が不正です: {rest}")));
+        return Err(KifuError::Parse(format!("Invalid hand row: {rest}")));
     }
     for chunk in bytes.chunks(4) {
         let code = std::str::from_utf8(&chunk[2..4]).unwrap_or("");
         let kind = parse_piece_code(code)
-            .ok_or_else(|| KifuError::Parse(format!("持ち駒コードが不正です: {code}")))?;
+            .ok_or_else(|| KifuError::Parse(format!("Invalid hand piece code: {code}")))?;
         let idx = kind
             .hand_index()
-            .ok_or_else(|| KifuError::Parse(format!("持ち駒にできない駒です: {code}")))?;
+            .ok_or_else(|| KifuError::Parse(format!("Piece cannot be in hand: {code}")))?;
         hands[color.index()][idx] += 1;
     }
     Ok(())
@@ -186,28 +188,30 @@ fn parse_hand_line(rest: &str, color: Color, hands: &mut [[u8; 7]; 2]) -> Result
 fn parse_csa_move(pos: &Position, line: &str) -> Result<Move, KifuError> {
     let chars: Vec<char> = line.chars().collect();
     if chars.len() < 7 {
-        return Err(KifuError::Parse(format!("CSA 指し手が不正です: {line}")));
+        return Err(KifuError::Parse(format!("Invalid CSA move: {line}")));
     }
     let sign = match chars[0] {
         '+' => Color::Black,
         '-' => Color::White,
-        _ => return Err(KifuError::Parse(format!("CSA 手番が不正です: {line}"))),
+        _ => return Err(KifuError::Parse(format!("Invalid CSA turn: {line}"))),
     };
     if sign != pos.side_to_move() {
-        return Err(KifuError::Parse(format!("手番が一致しません: {line}")));
+        return Err(KifuError::Parse(format!("Turn does not match: {line}")));
     }
     let from_file = chars[1].to_digit(10).unwrap_or(0) as u8;
     let from_rank = chars[2].to_digit(10).unwrap_or(0) as u8;
     let to_file = chars[3].to_digit(10).unwrap_or(0) as u8;
     let to_rank = chars[4].to_digit(10).unwrap_or(0) as u8;
     let to = Square::new(to_file, to_rank)
-        .ok_or_else(|| KifuError::Parse(format!("CSA 移動先が不正です: {line}")))?;
+        .ok_or_else(|| KifuError::Parse(format!("Invalid CSA destination: {line}")))?;
     let code: String = chars[5..7].iter().collect();
     let target_kind = parse_piece_code(&code)
-        .ok_or_else(|| KifuError::Parse(format!("CSA 駒コードが不正です: {line}")))?;
+        .ok_or_else(|| KifuError::Parse(format!("Invalid CSA piece code: {line}")))?;
     if from_file == 0 && from_rank == 0 {
         if target_kind.is_promoted() || target_kind == PieceKind::King {
-            return Err(KifuError::Parse(format!("CSA 打つ駒が不正です: {line}")));
+            return Err(KifuError::Parse(format!(
+                "Invalid CSA dropped piece: {line}"
+            )));
         }
         return Ok(Move::Drop {
             kind: target_kind,
@@ -215,10 +219,10 @@ fn parse_csa_move(pos: &Position, line: &str) -> Result<Move, KifuError> {
         });
     }
     let from = Square::new(from_file, from_rank)
-        .ok_or_else(|| KifuError::Parse(format!("CSA 移動元が不正です: {line}")))?;
+        .ok_or_else(|| KifuError::Parse(format!("Invalid CSA source: {line}")))?;
     let piece = pos
         .piece_at(from)
-        .ok_or_else(|| KifuError::IllegalMove(format!("移動元に駒がありません: {line}")))?;
+        .ok_or_else(|| KifuError::IllegalMove(format!("No piece on the source square: {line}")))?;
     let promote = if target_kind == piece.kind {
         false
     } else if piece.kind.can_promote() && target_kind == piece.kind.promote().unwrap_or(piece.kind)
@@ -226,7 +230,7 @@ fn parse_csa_move(pos: &Position, line: &str) -> Result<Move, KifuError> {
         true
     } else {
         return Err(KifuError::Parse(format!(
-            "CSA 駒コードが一致しません: {line}"
+            "CSA piece code does not match: {line}"
         )));
     };
     Ok(Move::Normal { from, to, promote })

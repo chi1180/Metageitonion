@@ -5,15 +5,15 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum DbError {
-    #[error("SQLite エラー: {0}")]
+    #[error("SQLite error: {0}")]
     Sqlite(#[from] rusqlite::Error),
-    #[error("JSON エラー: {0}")]
+    #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("入出力エラー: {0}")]
+    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
-    #[error("データが不正です: {0}")]
+    #[error("Invalid data: {0}")]
     InvalidData(String),
-    #[error("データベース接続が閉じられています")]
+    #[error("Database connection is closed")]
     Closed,
 }
 

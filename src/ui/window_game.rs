@@ -18,15 +18,15 @@ use super::dialogs::{show_alert, show_result};
 use super::window::{ActiveGame, MetageitonionWindow, ReviewState};
 
 fn replay_positions(start_sfen: &str, moves: &[MoveRecord]) -> Result<Vec<Position>, String> {
-    let mut position =
-        Position::from_sfen(start_sfen).map_err(|e| format!("開始局面を復元できません: {e}"))?;
+    let mut position = Position::from_sfen(start_sfen)
+        .map_err(|e| format!("Could not restore the starting position: {e}"))?;
     let mut positions = vec![position.clone()];
     for record in moves {
         let mv = Move::from_usi(&record.usi_move)
-            .ok_or_else(|| format!("指し手を復元できません: {}", record.usi_move))?;
+            .ok_or_else(|| format!("Could not restore move: {}", record.usi_move))?;
         let outcome = position.try_move(mv).map_err(|f| {
             format!(
-                "保存された手が不正です: {} ({:?})",
+                "Saved move is illegal: {} ({:?})",
                 record.usi_move, f.reason
             )
         })?;
@@ -55,8 +55,8 @@ impl MetageitonionWindow {
             Err(err) => {
                 show_alert(
                     &self.parent_widget(),
-                    "新規対局",
-                    &format!("開始局面を初期化できませんでした: {err}"),
+                    "New Game",
+                    &format!("Could not initialize the starting position: {err}"),
                 );
                 return;
             }
@@ -126,8 +126,8 @@ impl MetageitonionWindow {
                         window.refresh_all();
                         show_alert(
                             &window.parent_widget(),
-                            "データベースエラー",
-                            &format!("対局を保存できませんでした: {err}"),
+                            "Database error",
+                            &format!("Could not save game: {err}"),
                         );
                     }
                 }
@@ -159,7 +159,7 @@ impl MetageitonionWindow {
         let positions = match replay_positions(&summary.start_sfen, &moves) {
             Ok(positions) => positions,
             Err(err) => {
-                show_alert(&self.parent_widget(), "対局履歴", &err);
+                show_alert(&self.parent_widget(), "Game History", &err);
                 return;
             }
         };
@@ -168,7 +168,7 @@ impl MetageitonionWindow {
         let engine = summary
             .engine_name
             .clone()
-            .unwrap_or_else(|| "エンジンなし".to_string());
+            .unwrap_or_else(|| "No engine".to_string());
         let review = ReviewState {
             start_sfen: summary.start_sfen.clone(),
             positions,
@@ -203,7 +203,7 @@ impl MetageitonionWindow {
         let positions = match replay_positions(&record.start_sfen, &moves) {
             Ok(positions) => positions,
             Err(err) => {
-                show_alert(&self.parent_widget(), "棋譜を開く", &err);
+                show_alert(&self.parent_widget(), "Open Kifu", &err);
                 return;
             }
         };
@@ -214,7 +214,7 @@ impl MetageitonionWindow {
             moves,
             result: None,
             end_reason: None,
-            title: "読み込んだ棋譜".to_string(),
+            title: "Loaded kifu".to_string(),
         };
         {
             let mut st = self.state_mut();
@@ -228,15 +228,15 @@ impl MetageitonionWindow {
         let session = match GameSession::from_saved_for_resume(&detail) {
             Ok(session) => session,
             Err(err) => {
-                show_alert(&self.parent_widget(), "対局の再開", &err);
+                show_alert(&self.parent_widget(), "Resume Game", &err);
                 return;
             }
         };
         let Some(engine_id) = detail.summary.engine_id else {
             show_alert(
                 &self.parent_widget(),
-                "対局の再開",
-                "この対局にはエンジンが記録されていないため再開できません。",
+                "Resume Game",
+                "This game cannot be resumed because no engine was recorded.",
             );
             return;
         };
@@ -289,16 +289,16 @@ impl MetageitonionWindow {
                     window.abort_game_async(game_id, Some(EndReason::Aborted));
                     show_alert(
                         &window.parent_widget(),
-                        "対局の再開",
-                        "使用していたエンジンが削除されているため再開できません。",
+                        "Resume Game",
+                        "This game cannot be resumed because the engine it used has been deleted.",
                     );
                 }
                 Err(err) => {
                     window.abort_game_async(game_id, Some(EndReason::Aborted));
                     show_alert(
                         &window.parent_widget(),
-                        "データベースエラー",
-                        &format!("対局を再開できませんでした: {err}"),
+                        "Database error",
+                        &format!("Could not resume game: {err}"),
                     );
                 }
             }
@@ -353,7 +353,7 @@ impl MetageitonionWindow {
                 Ok::<(), DbError>(())
             });
             if let Ok(Err(err)) = rx.recv().await {
-                tracing::error!("指し手の保存に失敗しました: {err}");
+                tracing::error!("Failed to save moves: {err}");
             }
         });
     }
@@ -365,7 +365,7 @@ impl MetageitonionWindow {
         glib::spawn_future_local(async move {
             let rx = db.call(move |conn| finish_game(conn, game_id, result, &reason));
             if let Ok(Err(err)) = rx.recv().await {
-                tracing::error!("対局結果の保存に失敗しました: {err}");
+                tracing::error!("Failed to save game result: {err}");
             }
         });
     }
@@ -377,7 +377,7 @@ impl MetageitonionWindow {
         glib::spawn_future_local(async move {
             let rx = db.call(move |conn| abort_game(conn, game_id, reason.as_ref()));
             if let Ok(Err(err)) = rx.recv().await {
-                tracing::error!("対局の中断保存に失敗しました: {err}");
+                tracing::error!("Failed to save aborted game: {err}");
             }
         });
     }

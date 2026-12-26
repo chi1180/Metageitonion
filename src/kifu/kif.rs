@@ -51,7 +51,7 @@ pub fn read_kif(text: &str) -> Result<KifuRecord, KifuError> {
     for line in move_lines {
         let (ply_part, rest) = line
             .split_once(char::is_whitespace)
-            .ok_or_else(|| KifuError::Parse(format!("指し手行が不正です: {line}")))?;
+            .ok_or_else(|| KifuError::Parse(format!("Invalid move line: {line}")))?;
         if ply_part.parse::<u32>().is_err() {
             continue;
         }

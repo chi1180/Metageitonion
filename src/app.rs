@@ -16,7 +16,7 @@ fn register_resources() -> anyhow::Result<()> {
         "/resources.gresource"
     )));
     let resource = gio::Resource::from_data(&bytes)
-        .map_err(|err| anyhow::anyhow!("UI リソースを読み込めません: {err}"))?;
+        .map_err(|err| anyhow::anyhow!("Failed to load UI resources: {err}"))?;
     gio::resources_register(&resource);
     Ok(())
 }
@@ -26,19 +26,19 @@ fn open_database() -> Option<DbHandle> {
     if let Some(parent) = path.parent()
         && let Err(err) = std::fs::create_dir_all(parent)
     {
-        tracing::error!("データディレクトリを作成できません: {err}");
+        tracing::error!("Failed to create data directory: {err}");
     }
     match DbHandle::spawn(&path) {
         Ok(db) => Some(db),
         Err(err) => {
-            tracing::error!("データベースを開けません ({}): {err}", path.display());
+            tracing::error!("Failed to open database ({}): {err}", path.display());
             None
         }
     }
     .or_else(|| match DbHandle::spawn_in_memory() {
         Ok(db) => Some(db),
         Err(err) => {
-            tracing::error!("インメモリデータベースを開けません: {err}");
+            tracing::error!("Failed to open in-memory database: {err}");
             None
         }
     })

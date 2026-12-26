@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Metageitonion
-Comment=USI エンジンと対局できる GNOME 将棋アプリ
+Comment=Play shogi against USI engines on GNOME
 Exec=metageitonion
 Icon=io.github.chihiro.Metageitonion
 Terminal=false
 Categories=Game;BoardGame;
-Keywords=shogi;将棋;usi;engine;
+Keywords=shogi;usi;engine;
 StartupNotify=true

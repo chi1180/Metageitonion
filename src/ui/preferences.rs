@@ -9,8 +9,8 @@ use libadwaita::prelude::*;
 
 use super::text::think_mode_label;
 
-const BOARD_THEMES: [(&str, &str); 3] = [("wood", "木目"), ("light", "明るい"), ("dark", "暗い")];
-const PIECE_THEMES: [(&str, &str); 2] = [("kanji", "漢字"), ("labeled", "駒名表示")];
+const BOARD_THEMES: [(&str, &str); 3] = [("wood", "Wood"), ("light", "Light"), ("dark", "Dark")];
+const PIECE_THEMES: [(&str, &str); 2] = [("kanji", "Kanji"), ("labeled", "Full names")];
 
 pub fn show_preferences<F: Fn(AppSettings) + 'static>(
     parent: &impl IsA<gtk::Widget>,
@@ -20,29 +20,29 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
     let settings = Rc::new(RefCell::new(initial.clone()));
     let on_change = Rc::new(on_change);
     let dialog = adw::PreferencesDialog::new();
-    dialog.set_title("設定");
+    dialog.set_title("Preferences");
     dialog.set_search_enabled(false);
 
     let page = adw::PreferencesPage::new();
-    page.set_title("表示とエンジン");
+    page.set_title("Display & Engine");
     page.set_icon_name(Some("preferences-system-symbolic"));
 
     let board_group = adw::PreferencesGroup::new();
-    board_group.set_title("盤面");
+    board_group.set_title("Board");
     let flip_row = switch_row(
-        "盤面を反転",
-        "起動時・対局中の盤面の向き",
+        "Flip board",
+        "Orientation of the board at startup and during games",
         initial.flip_board,
     );
     let highlight_row = switch_row(
-        "最終手をハイライト",
-        "直前の手の移動元と移動先を強調します",
+        "Highlight last move",
+        "Highlight the origin and destination of the last move",
         initial.highlight_last_move,
     );
     board_group.add(&flip_row);
     board_group.add(&highlight_row);
     let board_theme_row = combo_row(
-        "盤テーマ",
+        "Board theme",
         &BOARD_THEMES.map(|(_, label)| label),
         BOARD_THEMES
             .iter()
@@ -51,7 +51,7 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
     );
     board_group.add(&board_theme_row);
     let piece_theme_row = combo_row(
-        "駒テーマ",
+        "Piece theme",
         &PIECE_THEMES.map(|(_, label)| label),
         PIECE_THEMES
             .iter()
@@ -62,15 +62,15 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
     page.add(&board_group);
 
     let analysis_group = adw::PreferencesGroup::new();
-    analysis_group.set_title("解析表示");
+    analysis_group.set_title("Analysis");
     let show_analysis_row = switch_row(
-        "解析パネルを表示",
-        "評価値・読み筋・深さ・NPS のパネルを表示します",
+        "Show analysis panel",
+        "Show evaluation, PV, depth and NPS",
         initial.show_analysis,
     );
     let show_eval_row = switch_row(
-        "対局中の評価値表示",
-        "対局中に受け取った解析情報を表示します（オフでも保存はします）",
+        "Show evaluation during games",
+        "Show analysis received while playing (still saved when off)",
         initial.show_eval_during_game,
     );
     analysis_group.add(&show_analysis_row);
@@ -78,10 +78,10 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
     page.add(&analysis_group);
 
     let think_group = adw::PreferencesGroup::new();
-    think_group.set_title("エンジンの思考設定");
-    think_group.set_description(Some("新規プロファイルと対局開始時の既定値として使われます"));
+    think_group.set_title("Engine search settings");
+    think_group.set_description(Some("Used as defaults for new profiles and new games"));
     let mode_row = combo_row(
-        "思考モード",
+        "Search mode",
         &[
             think_mode_label(ThinkMode::Movetime),
             think_mode_label(ThinkMode::Depth),
@@ -95,7 +95,7 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
     );
     think_group.add(&mode_row);
     let value_row = adw::SpinRow::with_range(1.0, 600_000.0, 100.0);
-    value_row.set_title("値");
+    value_row.set_title("Value");
     value_row.set_digits(0);
     configure_spin_range(&value_row, initial.think.mode);
     value_row.set_value(initial.think.value as f64);
@@ -104,7 +104,7 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
 
     let close_group = adw::PreferencesGroup::new();
     let close_row = adw::ActionRow::new();
-    close_row.set_title("閉じる");
+    close_row.set_title("Close");
     close_row.set_activatable(true);
     let dialog_for_close = dialog.clone();
     close_row.connect_activated(move |_| {

@@ -8,14 +8,14 @@ impl GameSession {
     pub fn from_saved(detail: &GameDetail) -> Result<Self, String> {
         let summary = &detail.summary;
         let mut position = Position::from_sfen(&summary.start_sfen)
-            .map_err(|e| format!("開始局面を復元できません: {e}"))?;
+            .map_err(|e| format!("Could not restore the starting position: {e}"))?;
         let mut last_move = None;
         for record in &detail.moves {
             let mv = Move::from_usi(&record.usi_move)
-                .ok_or_else(|| format!("指し手を復元できません: {}", record.usi_move))?;
+                .ok_or_else(|| format!("Could not restore move: {}", record.usi_move))?;
             let outcome = position.try_move(mv).map_err(|f| {
                 format!(
-                    "保存された手が不正です: {} ({:?})",
+                    "Saved move is illegal: {} ({:?})",
                     record.usi_move, f.reason
                 )
             })?;
@@ -53,7 +53,7 @@ impl GameSession {
             engine_name: summary
                 .engine_name
                 .clone()
-                .unwrap_or_else(|| "エンジン".to_string()),
+                .unwrap_or_else(|| "Engine".to_string()),
             phase,
             result: result.or(summary.result),
             end_reason,
@@ -121,8 +121,8 @@ impl GameSession {
     /// 人間側の色を返す（UI 用ヘルパー）。
     pub fn human_side_label(&self) -> &'static str {
         match self.human_color {
-            Color::Black => "先手",
-            Color::White => "後手",
+            Color::Black => "Black",
+            Color::White => "White",
         }
     }
 }
@@ -136,9 +136,9 @@ fn normalize_ply_numbers(moves: &mut [MoveRecord]) {
 /// 結果表示用の勝者を返す。
 pub fn winner_label(result: Option<GameResult>) -> &'static str {
     match result {
-        Some(GameResult::BlackWin) => "先手の勝ち",
-        Some(GameResult::WhiteWin) => "後手の勝ち",
-        Some(GameResult::Draw) => "引き分け",
-        None => "対局中",
+        Some(GameResult::BlackWin) => "Black wins",
+        Some(GameResult::WhiteWin) => "White wins",
+        Some(GameResult::Draw) => "Draw",
+        None => "In progress",
     }
 }

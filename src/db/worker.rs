@@ -52,7 +52,7 @@ impl DbHandle {
         if let Some(tx) = &self.tx
             && tx.send_blocking(job).is_err()
         {
-            tracing::error!("DB ワーカーへの依頼送信に失敗しました");
+            tracing::error!("Failed to send request to DB worker");
         }
         reply_rx
     }

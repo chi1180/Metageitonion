@@ -4,7 +4,7 @@ use thiserror::Error;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum PositionError {
-    #[error("不正な SFEN です: {0}")]
+    #[error("Invalid SFEN: {0}")]
     InvalidSfen(String),
 }
 
@@ -49,7 +49,7 @@ impl Position {
             }
             let mut empties = 0;
             for file in (1..=9u8).rev() {
-                let sq = Square::new(file, rank).expect("1..=9 は妥当");
+                let sq = Square::new(file, rank).expect("1..=9 is valid");
                 match self.piece_at(sq) {
                     Some(piece) => {
                         if empties > 0 {
@@ -157,7 +157,7 @@ fn parse_hands(text: &str, pos: &mut Position) -> Result<(), PositionError> {
         let kind = PieceKind::from_sfen_base(c.to_ascii_uppercase())
             .filter(|k| k.hand_index().is_some())
             .ok_or_else(|| PositionError::InvalidSfen(text.to_string()))?;
-        let idx = kind.hand_index().expect("手駒種別");
+        let idx = kind.hand_index().expect("hand piece kind");
         let amount = if has_digits { count } else { 1 };
         pos.hands[color.index()][idx] = (pos.hands[color.index()][idx] as u32 + amount) as u8;
         count = 0;
@@ -180,7 +180,9 @@ fn format_hands(hands: &[[u8; 7]; 2]) -> String {
             if count > 1 {
                 out.push_str(&count.to_string());
             }
-            let letter = kind.to_usi_letter().expect("手駒は英字を持つ");
+            let letter = kind
+                .to_usi_letter()
+                .expect("hand pieces have ASCII letters");
             out.push(match color {
                 Color::Black => letter,
                 Color::White => letter.to_ascii_lowercase(),

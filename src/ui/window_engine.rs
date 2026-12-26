@@ -112,7 +112,7 @@ impl MetageitonionWindow {
         }
         match result {
             Err(err) => {
-                self.engine_fail(generation, format!("エンジンの起動に失敗しました: {err}"));
+                self.engine_fail(generation, format!("Failed to start engine: {err}"));
             }
             Ok(process) => {
                 let process = Arc::new(process);
@@ -128,7 +128,7 @@ impl MetageitonionWindow {
                         watchdog: None,
                     });
                 }
-                self.append_log("エンジンを起動しました");
+                self.append_log("Engine started");
                 process.send_usi();
                 let weak = self.downgrade();
                 glib::spawn_future_local(async move {
@@ -176,7 +176,7 @@ impl MetageitonionWindow {
                     process.set_option(name, Some(value));
                 }
                 process.isready();
-                self.append_log("usiok を受信しました。isready を送信します");
+                self.append_log("Received usiok; sending isready");
             }
             EngineEvent::Ready => {
                 {
@@ -193,7 +193,7 @@ impl MetageitonionWindow {
                 if let Some(process) = process {
                     process.usinewgame();
                 }
-                self.append_log("readyok を受信しました");
+                self.append_log("Received readyok");
                 self.start_search();
             }
             EngineEvent::Info(info) => {
@@ -209,16 +209,10 @@ impl MetageitonionWindow {
                 self.on_engine_win(generation);
             }
             EngineEvent::Error(message) => {
-                self.engine_fail(
-                    generation,
-                    format!("エンジンがエラーを返しました: {message}"),
-                );
+                self.engine_fail(generation, format!("Engine returned an error: {message}"));
             }
             EngineEvent::Exited(code) => {
-                self.engine_fail(
-                    generation,
-                    format!("エンジンが終了しました (code={code:?})"),
-                );
+                self.engine_fail(generation, format!("Engine exited (code={code:?})"));
             }
             EngineEvent::IdName(name) => {
                 self.append_log(&format!("id name {name}"));
@@ -292,7 +286,7 @@ impl MetageitonionWindow {
         process.position(&start_sfen, &moves_usi);
         process.go(think);
         self.append_log(&format!(
-            "position / {} ({}手)",
+            "position / {} ({} moves)",
             think.go_command(),
             moves_usi.len()
         ));
@@ -338,10 +332,7 @@ impl MetageitonionWindow {
             }
         };
         if timed_out {
-            self.engine_fail(
-                generation,
-                "エンジンの応答がタイムアウトしました".to_string(),
-            );
+            self.engine_fail(generation, "Engine response timed out".to_string());
         }
     }
 
@@ -374,13 +365,13 @@ impl MetageitonionWindow {
             return;
         }
         if mv_text == "none" {
-            self.engine_fail(generation, "エンジンが指し手を返しませんでした".to_string());
+            self.engine_fail(generation, "Engine did not return a move".to_string());
             return;
         }
         let Some(mv) = Move::from_usi(mv_text) else {
             self.engine_fail(
                 generation,
-                format!("エンジンの指し手を解釈できません: {mv_text}"),
+                format!("Could not parse engine move: {mv_text}"),
             );
             return;
         };
@@ -439,7 +430,7 @@ impl MetageitonionWindow {
                 self.refresh_all();
                 show_engine_error(
                     &self.parent_widget(),
-                    &format!("エンジンが反則手を指しました: {}", foul_reason_text(reason)),
+                    &format!("Engine played a foul move: {}", foul_reason_text(reason)),
                 );
             }
             EngineMoveOutcome::NotEngineTurn => {}
@@ -511,7 +502,7 @@ impl MetageitonionWindow {
             return;
         }
         tracing::warn!("{detail}");
-        self.append_log(&format!("エラー: {detail}"));
+        self.append_log(&format!("Error: {detail}"));
         let active_info = {
             let mut st = self.state_mut();
             match st.active.as_mut() {

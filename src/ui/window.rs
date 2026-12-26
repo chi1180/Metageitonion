@@ -255,7 +255,7 @@ impl MetageitonionWindow {
         glib::spawn_future_local(async move {
             let rx = db.call(move |conn| set_setting(conn, key, &value));
             if let Ok(Err(err)) = rx.recv().await {
-                tracing::error!("設定の保存に失敗しました ({key}): {err}");
+                tracing::error!("Failed to save setting ({key}): {err}");
             }
         });
     }
@@ -359,28 +359,37 @@ impl MetageitonionWindow {
 
         let top_color = if flipped { Color::Black } else { Color::White };
         let bottom_color = top_color.opposite();
+        let human_color = human_side(&self.state_ref());
+        imp.white_hand.set_label(if top_color == human_color {
+            "You"
+        } else {
+            "AI"
+        });
         imp.white_hand.set_color(top_color);
         imp.white_hand.set_counts(*position.hand(top_color));
         imp.white_hand
-            .set_interactive(interactive && top_color == human_side(&self.state_ref()));
-        imp.white_hand.set_selected(
-            if selected_hand.is_some() && top_color == human_side(&self.state_ref()) {
+            .set_interactive(interactive && top_color == human_color);
+        imp.white_hand
+            .set_selected(if selected_hand.is_some() && top_color == human_color {
                 selected_hand
             } else {
                 None
-            },
-        );
+            });
+        imp.black_hand.set_label(if bottom_color == human_color {
+            "You"
+        } else {
+            "AI"
+        });
         imp.black_hand.set_color(bottom_color);
         imp.black_hand.set_counts(*position.hand(bottom_color));
         imp.black_hand
-            .set_interactive(interactive && bottom_color == human_side(&self.state_ref()));
-        imp.black_hand.set_selected(
-            if selected_hand.is_some() && bottom_color == human_side(&self.state_ref()) {
+            .set_interactive(interactive && bottom_color == human_color);
+        imp.black_hand
+            .set_selected(if selected_hand.is_some() && bottom_color == human_color {
                 selected_hand
             } else {
                 None
-            },
-        );
+            });
     }
 
     fn refresh_move_list(&self) {
@@ -435,7 +444,7 @@ impl MetageitonionWindow {
         };
         let side = position.side_to_move();
         imp.analysis_panel
-            .set_turn_text(&format!("手番: {}", side_text(side)));
+            .set_turn_text(&format!("Turn: {}", side_text(side)));
         let live_search = {
             let engine = st.engine.as_ref();
             let active_live = st
@@ -480,7 +489,7 @@ impl MetageitonionWindow {
                     review.index,
                     review.moves.len(),
                     false,
-                    "閲覧モード".to_string(),
+                    "Review mode".to_string(),
                     Some((review.result, review.end_reason.clone())),
                     Some(review.title.clone()),
                 )
@@ -490,20 +499,20 @@ impl MetageitonionWindow {
                 let label = if active.session.is_active() {
                     if live {
                         if active.session.is_human_turn() {
-                            format!("あなたの手番（{}）", side_text(active.session.human_color))
+                            format!("Your turn ({})", side_text(active.session.human_color))
                         } else {
                             format!(
-                                "エンジンの思考中（{}）",
+                                "Engine is thinking ({})",
                                 side_text(active.session.engine_color())
                             )
                         }
                     } else {
-                        "過去の局面を表示中".to_string()
+                        "Viewing past position".to_string()
                     }
                 } else if active.session.phase == crate::session::SessionPhase::Aborted {
-                    "対局は中断されました".to_string()
+                    "Game aborted".to_string()
                 } else {
-                    "対局終了".to_string()
+                    "Game over".to_string()
                 };
                 (
                     active.view_index,
@@ -518,7 +527,7 @@ impl MetageitonionWindow {
                     0,
                     0,
                     false,
-                    "新規対局から始めてください".to_string(),
+                    "Start a new game to play.".to_string(),
                     None,
                     None,
                 )
@@ -532,7 +541,7 @@ impl MetageitonionWindow {
         imp.next_button.set_sensitive(index < max);
         imp.last_button.set_sensitive(index < max);
         let nav = if review_title.is_some() {
-            format!("閲覧 {index}/{max}")
+            format!("Review {index}/{max}")
         } else {
             format!("{index}/{max}")
         };

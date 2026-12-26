@@ -82,9 +82,9 @@ impl MoveListView {
                 format!("  {:+}", cp)
             } else if let Some(mate) = record.eval_mate {
                 if mate > 0 {
-                    format!("  詰{mate}")
+                    format!("  mate {mate}")
                 } else {
-                    format!("  被詰{}", -mate)
+                    format!("  mated {}", -mate)
                 }
             } else {
                 String::new()

@@ -1,65 +1,67 @@
-# 手動 UI 確認チェックリスト
+# Manual UI checklist
 
-UI の自動テストは最小限のため、実際の画面で以下を確認します。
-（このチェックリストは人間による目視確認用です。）
+Automated UI coverage is minimal, so verify the following on the actual
+screen. (This checklist is for human visual verification.)
 
-## 起動・基本表示
+## Startup and basic display
 
-- [ ] `cargo run --release` でウィンドウが表示される（AdwApplicationWindow + NavigationSplitView）
-- [ ] ライト/ダークテーマに追従し、文字や盤面が読める
-- [ ] サイドバーの「棋譜」「解析」を切り替えられる
+- [ ] `cargo run --release` shows the window (AdwApplicationWindow + NavigationSplitView)
+- [ ] It follows the light/dark theme and text and board remain readable
+- [ ] The sidebar switches between "Moves" and "Analysis"
+- [ ] The board fills the available vertical space and the coordinate labels are readable
 
-## 対局開始・入力
+## Starting a game and input
 
-- [ ] エンジン未登録時に「新規対局」を押すと案内が表示される
-- [ ] エンジン登録後、「新規対局」で先手/後手、プロファイル、思考設定（movetime/depth/nodes）を選択できる
-- [ ] 盤面クリックで駒を選択すると選択した駒のみ強調され、移動可能先は表示されない
-- [ ] クリック（選択→移動先）とドラッグ＆ドロップの両方で着手できる
-- [ ] 持ち駒をクリックして空き升に打てる
-- [ ] 成れる手では成り/不成のダイアログが表示され、選択できる
-- [ ] 強制成りの手ではダイアログが出ずに自動で成る
-- [ ] 直前の手の移動元・移動先が最終手としてハイライトされる（設定で切り替え可能）
+- [ ] Pressing "New Game" with no engine registered shows guidance
+- [ ] After registering an engine, "New Game" lets you choose Black/White, profile and search settings (movetime/depth/nodes)
+- [ ] Clicking a piece on the board highlights only that piece; no legal destinations are shown
+- [ ] Both click (select → destination) and drag-and-drop make moves
+- [ ] Clicking a piece in hand and then an empty square drops it
+- [ ] When a move can promote, a Promote / Don't promote dialog appears and works
+- [ ] Forced promotions apply automatically without a dialog
+- [ ] The origin and destination of the last move are highlighted (toggleable in Preferences)
+- [ ] Hand panels show "You" / "AI" labels and piece counts, and their slots remain clickable
 
-## 反則・終局
+## Fouls and game end
 
-- [ ] 反則手を指すと盤面が変わらず、理由のダイアログが表示され、反則負けが記録される
-- [ ] 投了ボタンで確認ダイアログが出て、確定すると終局する
-- [ ] 対局中断後、履歴から同じ対局を再開できる
-- [ ] チェックメイト・千日手・連続王手の千日手・エンジン投了・エンジンエラーが適切に表示される
-- [ ] エンジンの不正な `bestmove` はエンジンエラーとして中断され、盤面に適用されない
-- [ ] ウィンドウを閉じた後にエンジンプロセスが残らない
+- [ ] A foul move leaves the board unchanged, shows the reason dialog and records a foul loss
+- [ ] Resign shows a confirmation dialog and ends the game when confirmed
+- [ ] After aborting, the same game can be resumed from history
+- [ ] Checkmate, repetition, perpetual check, engine resign and engine errors are displayed appropriately
+- [ ] An invalid engine `bestmove` is reported as an engine error and is not applied to the board
+- [ ] No engine process remains after closing the window
 
-## エンジン管理
+## Engine management
 
-- [ ] 実行ファイルを選んで登録すると `usi` プローブが走り、名前・作者・オプションが保存される
-- [ ] `option` 定義から check/spin/combo/button/string/filename の UI が自動生成される
-- [ ] オプションを編集して保存すると、次の対局開始前に `setoption` が送られる
-- [ ] 同一エンジンの別プロファイルを複数保存・選択できる
+- [ ] Registering an executable runs the `usi` probe and saves name, author and options
+- [ ] The option UI is generated for check/spin/combo/button/string/filename definitions
+- [ ] Edited options are sent with `setoption` before the next game starts
+- [ ] Multiple profiles for the same engine can be saved and selected
 
-## 解析・振り返り
+## Analysis and review
 
-- [ ] 設定で解析パネル表示を有効にすると、評価値・読み筋・深さ・NPS が更新される
-- [ ] 対局中の評価値表示設定をオフにすると対局中の表示が切り替わる
-- [ ] 終局後に評価値グラフが表示され、急落箇所が悪手候補としてマーキングされる
-- [ ] エンジンログに USI の送受信が表示される
+- [ ] With the analysis panel enabled, evaluation, PV, depth and NPS update
+- [ ] Turning off the during-game evaluation preference hides live evaluation while playing
+- [ ] After a game, the evaluation graph appears and sharp drops are marked as blunder candidates
+- [ ] USI traffic is visible in the engine log
 
-## 棋譜・履歴
+## Kifu and history
 
-- [ ] 履歴一覧に日時・エンジン・結果・手数が表示され、並べ替えと検索ができる
-- [ ] 履歴から終局済み対局を開くと振り返りモードになり、盤面が閲覧専用になる
-- [ ] 履歴から中断対局を開くと再開できる
-- [ ] 最初/前/次/最後ボタンと棋譜リストの任意手ジャンプで局面が移動する
-- [ ] KIF / CSA / SFEN をインポートして閲覧できる
-- [ ] 対局・振り返り中の棋譜を KIF / CSA / SFEN にエクスポートできる
+- [ ] The history list shows date, engine, result and move count, with sorting and search
+- [ ] Opening a finished game from history enters review mode with the board read-only
+- [ ] Opening an aborted game from history offers resume
+- [ ] First/previous/next/last and clicking a move in the kifu list navigate positions
+- [ ] KIF / CSA / SFEN files can be imported for review
+- [ ] Games and reviewed kifu can be exported to KIF / CSA / SFEN
 
-## 表示設定・テーマ
+## Display settings and themes
 
-- [ ] ヘッダーの反転ボタンで盤面と持ち駒の位置が反転する
-- [ ] 設定画面で盤テーマ（木目/明るい/暗い）と駒テーマ（漢字/駒名表示）が即時反映される
-- [ ] 設定変更が再起動後も保持される
+- [ ] The header flip button reverses the board and hand positions
+- [ ] Changing board theme (Wood/Light/Dark) and piece theme (Kanji/Full names) in Preferences applies immediately
+- [ ] Settings persist after restart
 
-## アクセシビリティ・パッケージング
+## Accessibility and packaging
 
-- [ ] ボタンにツールチップ/アクセシブル名があり、キーボードで主要操作に到達できる
-- [ ] ウィンドウのリサイズ、HiDPI 表示でレイアウトが崩れない
-- [ ] Flatpak 版で `flatpak-spawn --host` 経由でホストのエンジンを起動できる
+- [ ] Buttons have tooltips/accessible names and major actions are reachable by keyboard
+- [ ] Resizing the window and HiDPI scaling do not break the layout
+- [ ] The Flatpak build can launch a host engine through `flatpak-spawn --host`

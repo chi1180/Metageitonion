@@ -18,16 +18,16 @@ pub fn show_new_game<F: Fn(EngineProfile, Color, ThinkConfig) + 'static>(
     if profiles.is_empty() {
         show_alert(
             parent,
-            "エンジンが登録されていません",
-            "対局を始めるには、メニューの「エンジン管理」から USI エンジンを登録してください。",
+            "No engine registered",
+            "To start a game, register a USI engine from \"Engine Manager\" in the menu.",
         );
         return;
     }
     let profiles = Rc::new(profiles);
-    let form = form_dialog("新規対局");
-    let cancel_button = form_button("キャンセル", false);
+    let form = form_dialog("New Game");
+    let cancel_button = form_button("Cancel", false);
     form.header.pack_start(&cancel_button);
-    let start_button = form_button("対局開始", true);
+    let start_button = form_button("Start Game", true);
     form.header.pack_end(&start_button);
     let dialog_for_cancel = form.dialog.clone();
     cancel_button.connect_clicked(move |_| {
@@ -35,16 +35,16 @@ pub fn show_new_game<F: Fn(EngineProfile, Color, ThinkConfig) + 'static>(
     });
 
     let basic_group = adw::PreferencesGroup::new();
-    basic_group.set_title("対局設定");
+    basic_group.set_title("Game settings");
     let side_row = adw::ComboRow::new();
-    side_row.set_title("あなたの手番");
-    let side_model = gtk::StringList::new(&["先手", "後手"]);
+    side_row.set_title("Your side");
+    let side_model = gtk::StringList::new(&["Black", "White"]);
     side_row.set_model(Some(&side_model));
     side_row.set_selected(0);
     basic_group.add(&side_row);
 
     let engine_row = adw::ComboRow::new();
-    engine_row.set_title("使用エンジン");
+    engine_row.set_title("Engine");
     let engine_names: Vec<&str> = profiles.iter().map(|p| p.name.as_str()).collect();
     let engine_model = gtk::StringList::new(&engine_names);
     engine_row.set_model(Some(&engine_model));
@@ -53,19 +53,15 @@ pub fn show_new_game<F: Fn(EngineProfile, Color, ThinkConfig) + 'static>(
     form.page.add(&basic_group);
 
     let think_group = adw::PreferencesGroup::new();
-    think_group.set_title("思考設定");
-    think_group.set_description(Some("エンジンの探索をどこで止めるかを指定します"));
+    think_group.set_title("Search settings");
+    think_group.set_description(Some("Choose how the engine's search should stop"));
     let mode_row = adw::ComboRow::new();
-    mode_row.set_title("思考モード");
-    let mode_model = gtk::StringList::new(&[
-        "思考時間 (movetime)",
-        "探索深さ (depth)",
-        "ノード数 (nodes)",
-    ]);
+    mode_row.set_title("Search mode");
+    let mode_model = gtk::StringList::new(&["Time (movetime)", "Depth (depth)", "Nodes (nodes)"]);
     mode_row.set_model(Some(&mode_model));
     think_group.add(&mode_row);
     let value_row = adw::SpinRow::with_range(1.0, 600_000.0, 100.0);
-    value_row.set_title("値");
+    value_row.set_title("Value");
     value_row.set_digits(0);
     think_group.add(&value_row);
     form.page.add(&think_group);
@@ -98,7 +94,7 @@ pub fn show_new_game<F: Fn(EngineProfile, Color, ThinkConfig) + 'static>(
     let parent_widget: gtk::Widget = parent.as_ref().clone();
     start_button.connect_clicked(move |_| {
         let Some(profile) = profiles.get(engine_row.selected() as usize).cloned() else {
-            show_alert(&parent_widget, "新規対局", "エンジンを選択してください。");
+            show_alert(&parent_widget, "New Game", "Please select an engine.");
             return;
         };
         let side = if side_row.selected() == 1 {

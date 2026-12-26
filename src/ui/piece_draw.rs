@@ -55,16 +55,56 @@ pub fn board_colors(theme: &str) -> (gdk::RGBA, gdk::RGBA, gdk::RGBA) {
             color_from_hex("#4a3416"),
         ),
         "dark" => (
-            color_from_hex("#8b6b4a"),
+            color_from_hex("#9a744b"),
             color_from_hex("#3d2a18"),
-            color_from_hex("#20140a"),
+            color_from_hex("#24170b"),
         ),
         _ => (
-            color_from_hex("#dcb35c"),
-            color_from_hex("#6b4a1f"),
+            color_from_hex("#e0b062"),
+            color_from_hex("#5f3f18"),
             color_from_hex("#3a2610"),
         ),
     }
+}
+
+/// 盤の外枠（木枠）の色。
+pub fn board_frame_color(theme: &str) -> gdk::RGBA {
+    match theme {
+        "light" => color_from_hex("#b99a63"),
+        "dark" => color_from_hex("#5d432a"),
+        _ => color_from_hex("#9c6d33"),
+    }
+}
+
+/// 中央揃えでテキストを描画する。
+pub fn draw_text_centered(
+    snapshot: &Snapshot,
+    widget: &impl IsA<gtk::Widget>,
+    center: graphene::Point,
+    text: &str,
+    font_px: f32,
+    color: &gdk::RGBA,
+    bold: bool,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let layout = widget.create_pango_layout(Some(text));
+    let mut desc = pango::FontDescription::new();
+    desc.set_family("Sans");
+    if bold {
+        desc.set_weight(pango::Weight::Bold);
+    }
+    desc.set_absolute_size(font_px.max(1.0) as f64 * pango::SCALE as f64);
+    layout.set_font_description(Some(&desc));
+    let (tw, th) = layout.pixel_size();
+    snapshot.save();
+    snapshot.translate(&graphene::Point::new(
+        center.x() - tw as f32 / 2.0,
+        center.y() - th as f32 / 2.0,
+    ));
+    snapshot.append_layout(&layout, color);
+    snapshot.restore();
 }
 
 /// 升の矩形を返す。`file`/`rank` は 1..=9。
@@ -81,19 +121,9 @@ pub fn square_rect(
     graphene::Rect::new(origin_x + col * cell, origin_y + row * cell, cell, cell)
 }
 
-/// 駒（五角形）と文字を描画する。
-pub fn draw_piece(
-    snapshot: &Snapshot,
-    widget: &impl IsA<gtk::Widget>,
-    rect: graphene::Rect,
-    kind: PieceKind,
-    color: Color,
-    piece_theme: &str,
-    highlighted: bool,
-) {
-    let (x, y, w, h) = (rect.x(), rect.y(), rect.width(), rect.height());
-    let pad = w * 0.07;
-    let shoulder = h * 0.24;
+fn piece_path(x: f32, y: f32, w: f32, h: f32, color: Color) -> gsk::Path {
+    let pad = w * 0.045;
+    let shoulder = h * 0.22;
     let cx = x + w / 2.0;
     let builder = gsk::PathBuilder::new();
     if color == Color::Black {
@@ -110,41 +140,57 @@ pub fn draw_piece(
         builder.line_to(x + w - pad, y + h - pad - shoulder);
     }
     builder.close();
-    let path = builder.to_path();
+    builder.to_path()
+}
+
+/// 駒（五角形）と文字を描画する。
+pub fn draw_piece(
+    snapshot: &Snapshot,
+    widget: &impl IsA<gtk::Widget>,
+    rect: graphene::Rect,
+    kind: PieceKind,
+    color: Color,
+    piece_theme: &str,
+    highlighted: bool,
+) {
+    let (x, y, w, h) = (rect.x(), rect.y(), rect.width(), rect.height());
+    let shadow_path = piece_path(x + w * 0.03, y + h * 0.045, w, h, color);
+    snapshot.append_fill(
+        &shadow_path,
+        gsk::FillRule::Winding,
+        &color_from_hex("rgba(35, 20, 5, 0.28)"),
+    );
+
+    let path = piece_path(x, y, w, h, color);
     let fill = if highlighted {
-        color_from_hex("#fff1b8")
+        color_from_hex("#fff2c4")
     } else {
-        color_from_hex("#f2d7a0")
+        color_from_hex("#f7e3b8")
     };
     snapshot.append_fill(&path, gsk::FillRule::Winding, &fill);
     let border_color = if highlighted {
         color_from_hex("#1c71d8")
     } else {
-        color_from_hex("#5a3d1c")
+        color_from_hex("#6b4a20")
     };
-    let border_width = if highlighted { 2.6 } else { 1.4 };
+    let border_width = if highlighted { 3.0 } else { 1.7 };
     snapshot.append_stroke(&path, &gsk::Stroke::new(border_width), &border_color);
 
     let glyph = piece_glyph(kind, piece_theme);
     let char_count = glyph.chars().count();
-    let font_px = if char_count > 1 { h * 0.26 } else { h * 0.46 };
-    let layout = widget.create_pango_layout(Some(glyph));
-    let mut desc = pango::FontDescription::new();
-    desc.set_family("Sans");
-    desc.set_weight(pango::Weight::Bold);
-    desc.set_absolute_size(font_px as f64 * pango::SCALE as f64);
-    layout.set_font_description(Some(&desc));
-    let (tw, th) = layout.pixel_size();
+    let font_px = if char_count > 1 { h * 0.28 } else { h * 0.5 };
     let text_color = if kind.is_promoted() {
-        color_from_hex("#b3261e")
+        color_from_hex("#a5241b")
     } else {
-        color_from_hex("#2b1a0c")
+        color_from_hex("#24160b")
     };
-    snapshot.save();
-    snapshot.translate(&graphene::Point::new(
-        x + (w - tw as f32) / 2.0,
-        y + (h - th as f32) / 2.0,
-    ));
-    snapshot.append_layout(&layout, &text_color);
-    snapshot.restore();
+    draw_text_centered(
+        snapshot,
+        widget,
+        graphene::Point::new(x + w / 2.0, y + h / 2.0),
+        glyph,
+        font_px,
+        &text_color,
+        true,
+    );
 }

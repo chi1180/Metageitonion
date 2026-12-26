@@ -24,17 +24,17 @@ pub fn show_history<F: Fn(GameDetail, bool) + 'static>(
     on_open: F,
 ) {
     let dialog = adw::Dialog::new();
-    dialog.set_title("対局履歴");
+    dialog.set_title("Game History");
     dialog.set_content_width(760);
     dialog.set_content_height(620);
     let toolbar = adw::ToolbarView::new();
     let header = adw::HeaderBar::new();
     header.set_show_start_title_buttons(false);
     header.set_show_end_title_buttons(false);
-    let title = gtk::Label::new(Some("対局履歴"));
+    let title = gtk::Label::new(Some("Game History"));
     title.add_css_class("title");
     header.set_title_widget(Some(&title));
-    let close_button = gtk::Button::with_label("閉じる");
+    let close_button = gtk::Button::with_label("Close");
     header.pack_start(&close_button);
     let dialog_for_close = dialog.clone();
     close_button.connect_clicked(move |_| {
@@ -50,9 +50,13 @@ pub fn show_history<F: Fn(GameDetail, bool) + 'static>(
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let search_entry = gtk::SearchEntry::new();
     search_entry.set_hexpand(true);
-    search_entry.set_placeholder_text(Some("エンジン名・結果・日付で検索"));
-    let sort_dropdown =
-        gtk::DropDown::from_strings(&["新しい順", "古い順", "手数が多い順", "手数が少ない順"]);
+    search_entry.set_placeholder_text(Some("Search by engine, result or date"));
+    let sort_dropdown = gtk::DropDown::from_strings(&[
+        "Newest first",
+        "Oldest first",
+        "Most moves",
+        "Fewest moves",
+    ]);
     controls.append(&search_entry);
     controls.append(&sort_dropdown);
     content.append(&controls);
@@ -190,13 +194,13 @@ pub fn show_history<F: Fn(GameDetail, bool) + 'static>(
                     }
                     Ok(Ok(None)) => show_alert(
                         &parent_widget,
-                        "対局履歴",
-                        "指定された対局が見つかりませんでした。",
+                        "Game History",
+                        "The selected game was not found.",
                     ),
                     Ok(Err(err)) => show_alert(
                         &parent_widget,
-                        "データベースエラー",
-                        &format!("対局を読み込めませんでした: {err}"),
+                        "Database error",
+                        &format!("Could not load game: {err}"),
                     ),
                     Err(_) => {}
                 }
@@ -218,8 +222,8 @@ pub fn show_history<F: Fn(GameDetail, bool) + 'static>(
                 }
                 Ok(Err(err)) => show_alert(
                     &parent_widget,
-                    "データベースエラー",
-                    &format!("対局履歴を読み込めませんでした: {err}"),
+                    "Database error",
+                    &format!("Could not load game history: {err}"),
                 ),
                 Err(_) => {}
             }
@@ -236,12 +240,12 @@ fn present_resume_choice(
     on_open: Rc<dyn Fn(GameDetail, bool)>,
 ) {
     let alert = adw::AlertDialog::new(
-        Some("中断された対局"),
-        Some("この対局を再開しますか？ 閲覧のみ行うこともできます。"),
+        Some("Aborted Game"),
+        Some("Resume this game? You can also open it read-only."),
     );
-    alert.add_response("cancel", "キャンセル");
-    alert.add_response("review", "閲覧");
-    alert.add_response("resume", "再開");
+    alert.add_response("cancel", "Cancel");
+    alert.add_response("review", "Review");
+    alert.add_response("resume", "Resume");
     alert.set_response_appearance("resume", adw::ResponseAppearance::Suggested);
     alert.set_default_response(Some("resume"));
     alert.set_close_response("cancel");
@@ -284,24 +288,24 @@ fn sort_games(games: &mut [GameSummary], order: SortOrder) {
 
 fn status_text(status: GameStatus) -> &'static str {
     match status {
-        GameStatus::InProgress => "対局中",
-        GameStatus::Finished => "終局",
-        GameStatus::Aborted => "中断",
+        GameStatus::InProgress => "In progress",
+        GameStatus::Finished => "Finished",
+        GameStatus::Aborted => "Aborted",
     }
 }
 
 fn format_summary(game: &GameSummary) -> String {
     let date = game.started_at.replace('T', " ");
     let date = date.chars().take(19).collect::<String>();
-    let engine = game.engine_name.as_deref().unwrap_or("エンジンなし");
+    let engine = game.engine_name.as_deref().unwrap_or("No engine");
     let side = match game.human_side {
-        crate::game::Color::Black => "先手",
-        crate::game::Color::White => "後手",
+        crate::game::Color::Black => "Black",
+        crate::game::Color::White => "White",
     };
     let result = result_text(game.result, game.result_reason.as_ref());
-    let title = format!("{date} / {engine} / 人間: {side}");
+    let title = format!("{date} / {engine} / Human: {side}");
     let subtitle = format!(
-        "{} / {}手 / {}",
+        "{} / {} moves / {}",
         result,
         game.ply_count,
         status_text(game.status)

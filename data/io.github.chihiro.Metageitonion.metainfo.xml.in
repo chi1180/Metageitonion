@@ -2,19 +2,20 @@
 <component type="desktop-application">
   <id>io.github.chihiro.Metageitonion</id>
   <name>Metageitonion</name>
-  <summary>USI エンジンと対局できる GNOME 将棋アプリ</summary>
+  <summary>Play shogi against USI engines on GNOME</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description>
     <p>
-      Metageitonion は、USI（Universal Shogi Interface）プロトコルに対応した
-      将棋エンジンを子プロセスとして起動し、人間対エンジンの対局を行う
-      GNOME デスクトップ向けのネイティブ将棋アプリです。
+      Metageitonion is a native GNOME shogi application that launches USI
+      (Universal Shogi Interface) engines as child processes for
+      human-vs-engine games.
     </p>
     <p>
-      盤面と持ち駒は GTK4 のネイティブ描画で表示し、反則判定、成り選択、
-      投了、対局の中断と再開、エンジンの登録とオプション設定、
-      解析表示、終局後の評価値グラフ、棋譜の入出力と履歴管理に対応します。
+      The board and hand pieces are drawn natively with GTK4. The app supports
+      foul detection, promotion choices, resigning, aborting and resuming
+      games, engine registration and option editing, analysis display,
+      post-game evaluation graphs, kifu import/export and history management.
     </p>
   </description>
   <launchable type="desktop-id">io.github.chihiro.Metageitonion.desktop</launchable>
@@ -29,7 +30,7 @@
   <releases>
     <release version="0.1.0" date="2026-12-26">
       <description>
-        <p>初回リリース。</p>
+        <p>Initial release.</p>
       </description>
     </release>
   </releases>

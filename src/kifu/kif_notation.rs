@@ -108,11 +108,12 @@ pub fn parse_kif_move(
 ) -> Result<Move, KifuError> {
     let text = text.trim();
     let (to, rest) = if let Some(rest) = text.strip_prefix('同') {
-        let to = last_to.ok_or_else(|| KifuError::Parse("同 の対象がありません".into()))?;
+        let to = last_to
+            .ok_or_else(|| KifuError::Parse("Nothing to refer to with \"same square\"".into()))?;
         (to, rest.trim_start())
     } else {
         let (sq, consumed) = parse_kif_square(text)
-            .ok_or_else(|| KifuError::Parse(format!("升を読めません: {text}")))?;
+            .ok_or_else(|| KifuError::Parse(format!("Cannot parse square: {text}")))?;
         (sq, &text[consumed..])
     };
     let mut rest = rest.trim();
@@ -150,28 +151,31 @@ pub fn parse_kif_move(
         rest = stripped;
     }
     let name_kind = parse_piece_name(rest)
-        .ok_or_else(|| KifuError::Parse(format!("駒名を読めません: {rest}")))?;
+        .ok_or_else(|| KifuError::Parse(format!("Cannot parse piece name: {rest}")))?;
 
     if is_drop {
         if name_kind.is_promoted() || name_kind == PieceKind::King {
-            return Err(KifuError::Parse(format!("打てない駒です: {rest}")));
+            return Err(KifuError::Parse(format!(
+                "This piece cannot be dropped: {rest}"
+            )));
         }
         return Ok(Move::Drop {
             kind: name_kind,
             to,
         });
     }
-    let (ff, fr) = origin.ok_or_else(|| KifuError::Parse(format!("移動元がありません: {text}")))?;
+    let (ff, fr) =
+        origin.ok_or_else(|| KifuError::Parse(format!("Missing source square: {text}")))?;
     let from = Square::new(ff, fr)
-        .ok_or_else(|| KifuError::Parse(format!("移動元が不正です: {ff}{fr}")))?;
+        .ok_or_else(|| KifuError::Parse(format!("Invalid source square: {ff}{fr}")))?;
     let Some(piece) = pos.piece_at(from) else {
         return Err(KifuError::IllegalMove(format!(
-            "移動元に駒がありません: {text}"
+            "No piece on the source square: {text}"
         )));
     };
     if piece.color != pos.side_to_move() {
         return Err(KifuError::Parse(format!(
-            "手番と駒の色が一致しません: {text}"
+            "Piece color does not match side to move: {text}"
         )));
     }
     let promote = if suffix_promote {
@@ -182,7 +186,7 @@ pub fn parse_kif_move(
         true
     } else {
         return Err(KifuError::Parse(format!(
-            "駒名が移動元の駒と一致しません: {text}"
+            "Piece name does not match the piece on the source square: {text}"
         )));
     };
     Ok(Move::Normal { from, to, promote })

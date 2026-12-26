@@ -1,42 +1,68 @@
 # Metageitonion
 
-GNOME デスクトップ向けの、USI（Universal Shogi Interface）エンジンと対局するネイティブ将棋アプリです。
-Rust + GTK4 + libadwaita + Blueprint + SQLite で実装しています。
+A native GNOME shogi application for playing against USI (Universal Shogi
+Interface) engines. It is written in Rust with GTK4, libadwaita, Blueprint and
+SQLite.
 
-## 主な機能
+## Features
 
-- 人間 vs エンジンの対局（先手・後手の選択、思考設定 `movetime` / `depth` / `nodes`）
-- 盤面・持ち駒のカスタム GTK4 描画。クリックとドラッグ＆ドロップで指し手を入力
-- 成り選択 `AdwAlertDialog`（強制成りでは表示しない）
-- 反則判定（二歩、打ち歩詰め、行き所のない駒、王手放置、自玉への王手、移動規則違反、
-  成りの規則違反、持ち駒違反、手番違反、連続王手の千日手）と千日手引き分け
-- 投了（確認ダイアログ）、対局の中断と再開
-- エンジン管理（実行ファイル登録時の `usi` プローブ、USI オプション UI の自動生成、複数プロファイル）
-- 解析表示（評価値、読み筋、深さ、NPS）と設定による表示切り替え
-- 終局後の評価値グラフと悪手候補マーキング
-- 棋譜入出力（KIF / CSA / SFEN）、棋譜ナビゲーション、対局履歴の並べ替え・検索
-- 盤面反転、盤・駒テーマ切り替え、最終手ハイライト
-- SQLite による対局・棋譜・エンジン設定・アプリ設定の永続化（着手ごとに保存）
+- Human vs. engine games (choose Black or White, search via `movetime` / `depth` / `nodes`)
+- Custom GTK4-drawn board and hand pieces, with click and drag-and-drop move input
+- Promotion choice via `AdwAlertDialog` (skipped for forced promotions)
+- Foul detection (nifu, pawn-drop mate, dead pieces, leaving the king in check,
+  self-check, illegal moves, illegal promotion, hand violations, wrong turn,
+  perpetual check) and repetition draws
+- Resign (with confirmation) and abort/resume of games
+- Engine management (`usi` probing on registration, automatic USI option UI,
+  multiple profiles)
+- Live analysis display (evaluation, PV, depth, NPS), with a preference to
+  toggle it during games
+- Post-game evaluation graph and blunder-candidate markers
+- Kifu import/export (KIF / CSA / SFEN), move navigation, game history with
+  sorting and search
+- Board flip, board and piece themes, last-move highlight
+- SQLite persistence for games, moves, engine profiles and app settings
+  (each move is saved as it is played)
 
-UI には WebKit / WebView / HTML を使用していません。ゲーム層・エンジン層・永続化層は GTK に依存しません。
+The UI does not use WebKit, WebView or HTML. The game, engine and persistence
+layers are independent of GTK.
 
-## ビルドに必要なもの
+## Engine strength and YaneuraOu `Skill Level`
 
-- Rust 安定版（edition 2024 対応）
-- GTK 4.14 以上、libadwaita 1.5 以上（開発パッケージ）
+Standard YaneuraOu builds do **not** implement `Skill Level`: in the upstream
+YaneuraOu source the option is guarded by `#if STOCKFISH` and the `Skill` class
+for normal builds is a dummy that always disables strength handicapping. A
+normal YaneuraOu build therefore does not publish a working `Skill Level`
+option over USI, so Metageitonion does not present it as a working strength
+setting for those builds.
+
+To adjust strength in practice:
+
+- Use the search settings (`movetime`, `depth`, or `nodes`). A shorter
+  movetime, smaller depth, or smaller node limit weakens the engine.
+- Check the engine's own USI options in **Engine Manager**. Metageitonion
+  automatically displays and saves every option the engine exposes, including
+  `Skill Level` or `UCI_LimitStrength` / `UCI_Elo` for engines that do support
+  them (for example a Stockfish-based shogi build). The selected options are
+  sent with `setoption` before the game starts.
+
+## Build dependencies
+
+- Stable Rust (edition 2024)
+- GTK 4.14 or newer and libadwaita 1.5 or newer (development packages)
 - `blueprint-compiler`
-- `glib-compile-resources`（`glib2-devel` / `libglib2.0-dev` など）
+- `glib-compile-resources` (for example from `glib2-devel` / `libglib2.0-dev`)
 
-### ビルドと実行
+### Build and run
 
 ```sh
 cargo build --release
 cargo run --release
 ```
 
-オフライン環境では `cargo ... --offline` を付けてください。
+For offline environments, pass `--offline` to Cargo.
 
-### テストとリント
+### Tests and linting
 
 ```sh
 cargo test --offline
@@ -44,60 +70,73 @@ cargo clippy --offline --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-- ゲーム層: 反則・境界ケース・千日手・終局判定のテスト（`tests/game_rules.rs`, `tests/game_special.rs`）
-- エンジン層: USI パーサのテスト（`tests/usi_parser.rs`）
-- 棋譜層: KIF / CSA / SFEN の往復テスト（`tests/kifu.rs`）
-- 永続化層: インメモリ SQLite でのマイグレーション・リポジトリテスト（`tests/db.rs`）
-- UI の手動確認項目は [`docs/manual-ui-checklist.md`](docs/manual-ui-checklist.md) を参照してください。
+- Game layer: tests for fouls, edge cases, repetition and end conditions
+  (`tests/game_rules.rs`, `tests/game_special.rs`)
+- Engine layer: USI parser tests (`tests/usi_parser.rs`)
+- Kifu layer: KIF / CSA / SFEN round-trip tests (`tests/kifu.rs`)
+- Persistence layer: in-memory SQLite migration and repository tests (`tests/db.rs`)
+- Manual UI checks: see [`docs/manual-ui-checklist.md`](docs/manual-ui-checklist.md).
 
-## 使い方
+## Usage
 
-1. 「エンジン管理」から USI エンジンの実行ファイル（例: TaneuraOu）を登録します。
-   登録時に `usi` を送信し、`id name` / `id author` / `option` 定義を取得して保存します。
-2. 必要に応じて USI オプション（`check` / `spin` / `combo` / `button` / `string` / `filename`）を編集します。
-   `filename` 型のオプションから NNUE 評価関数ファイルのパスを指定できます。
-3. 「新規対局」で先手/後手、エンジンプロファイル、思考設定を選んで対局を開始します。
-4. 対局は着手ごとに SQLite に保存されます。中断した対局は履歴から再開できます。
+1. Register a USI engine executable (for example YaneuraOu) from **Engine
+   Manager**. Registration sends `usi` and saves `id name`, `id author` and the
+   `option` definitions.
+2. Edit USI options as needed (`check` / `spin` / `combo` / `button` /
+   `string` / `filename`). `filename` options can point to NNUE evaluation
+   files.
+3. In **New Game**, choose your side, an engine profile and the search setting,
+   then start the game.
+4. Games are saved to SQLite move by move. Aborted games can be resumed from
+   the history dialog.
 
-データベースは XDG データディレクトリの `metageitonion/metageitonion.db`
-（通常は `~/.local/share/metageitonion/metageitonion.db`）に保存されます。
-マイグレーションは `migrations/` の SQL を `PRAGMA user_version` で管理しながら起動時に適用します。
+The database is stored in the XDG data directory at
+`metageitonion/metageitonion.db` (usually
+`~/.local/share/metageitonion/metageitonion.db`). Migrations in `migrations/`
+are applied at startup using `PRAGMA user_version`.
 
-## Flatpak パッケージングとエンジン実行方式
+## Flatpak packaging and engine execution
 
-マニフェストは [`flatpak/io.github.chihiro.Metageitonion.yml`](flatpak/io.github.chihiro.Metageitonion.yml) にあります。
-GNOME SDK と Rust ツールチェインを含む Flatpak ビルド環境で、依頼に応じてビルドしてください。
+The manifest is in [`flatpak/io.github.chihiro.Metageitonion.yml`](flatpak/io.github.chihiro.Metageitonion.yml).
+Build it in a Flatpak build environment with the GNOME SDK and Rust toolchain.
 
-### エンジン実行方式（採用方針）
+### Engine execution approach
 
-Flatpak のサンドボックス内では、ホスト側の任意の実行ファイルを直接起動できません。
-本アプリは **`flatpak-spawn --host` でホスト側の USI エンジンを起動する方式** を採用しています。
+A Flatpak sandbox cannot directly execute arbitrary host binaries. This app
+launches USI engines **through `flatpak-spawn --host`**:
 
-- サンドボックス内（環境変数 `FLATPAK_ID` が設定されている場合）では、
-  エンジン起動時に `flatpak-spawn --host --directory=<エンジンのディレクトリ> <エンジンパス>` を実行します。
-- そのためマニフェストの `finish-args` に `--talk-name=org.freedesktop.Flatpak` を設定しています。
-- エンジン管理画面には **ホスト側のファイルシステムから見た実行ファイルの絶対パス** を登録してください。
-- NNUE 評価関数ファイルなどのパスは、USI オプションの `filename` 型として設定 UI から指定できます。
-  エンジンはホスト側で動作するため、ホスト側で読み取り可能な絶対パスを指定してください。
-- エンジンを同梱する方式は、エンジンおよび評価関数ファイルのライセンス確認が必要なため採用していません。
+- Inside the sandbox (when `FLATPAK_ID` is set), the engine is started with
+  `flatpak-spawn --host --directory=<engine directory> <engine path>`.
+- The manifest therefore requests `--talk-name=org.freedesktop.Flatpak` in
+  `finish-args`.
+- Register the **absolute path as seen on the host filesystem** in Engine
+  Manager.
+- Paths to NNUE evaluation files can be set through `filename` USI options.
+  The engine runs on the host, so specify an absolute path readable by the
+  host process.
+- Engines are not bundled because distributing engines and evaluation files
+  requires separate license review.
 
-Flatpak 外で実行する場合は、通常どおり指定したエンジン実行ファイルを直接起動します。
+When run outside Flatpak, the configured engine executable is launched
+directly.
 
-## アーキテクチャ
+## Architecture
 
 ```
-UI層（src/ui, src/app.rs, data/ui/*.blp）
+UI layer (src/ui, src/app.rs, data/ui/*.blp)
   │
-アプリ層（src/session）
-  ├─ ゲーム層（src/game, src/kifu）: GTK 非依存
-  ├─ エンジン層（src/engine）: GTK 非依存、USI 子プロセスとパーサ
-  └─ 永続化層（src/db）: GTK 非依存、SQLite ワーカースレッド
+Application layer (src/session)
+  ├─ Game layer (src/game, src/kifu): independent of GTK
+  ├─ Engine layer (src/engine): independent of GTK; USI child process and parser
+  └─ Persistence layer (src/db): independent of GTK; SQLite worker thread
 ```
 
-- エンジン I/O は専用スレッドと `async-channel`、DB は専用ワーカースレッドで処理し、UI スレッドをブロックしません。
-- 盤面・持ち駒・評価値グラフは `snapshot()` によるネイティブ描画です。
-- 合法手・移動可能駒のハイライトは表示しません（選択駒と最終手のみ強調）。
+- Engine I/O uses dedicated threads and `async-channel`; the database uses a
+  dedicated worker thread, so the UI thread never blocks.
+- The board, hand pieces and evaluation graph are drawn natively in `snapshot()`.
+- Legal-move and movable-piece highlights are not shown (only the selected
+  piece and the last move are highlighted).
 
-## ライセンス
+## License
 
 GPL-3.0-or-later

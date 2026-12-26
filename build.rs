@@ -13,7 +13,7 @@ fn main() -> Result<()> {
     println!("cargo:rerun-if-changed={}", ui_src.display());
 
     let mut ui_files: Vec<(String, PathBuf)> = Vec::new();
-    for entry in std::fs::read_dir(&ui_src).context("data/ui を読み込めません")? {
+    for entry in std::fs::read_dir(&ui_src).context("Could not read data/ui")? {
         let path = entry?.path();
         if path.extension().and_then(|e| e.to_str()) != Some("blp") {
             continue;
@@ -22,7 +22,7 @@ fn main() -> Result<()> {
         let stem = path
             .file_stem()
             .and_then(|s| s.to_str())
-            .context("Blueprint ファイル名が不正です")?
+            .context("Invalid Blueprint file name")?
             .to_string();
         let dest = ui_out.join(format!("{stem}.ui"));
         compile_blueprint(&path, &dest)?;
@@ -65,9 +65,9 @@ fn main() -> Result<()> {
         .arg(&target)
         .arg(&xml_path)
         .status()
-        .context("glib-compile-resources を実行できません")?;
+        .context("Could not run glib-compile-resources")?;
     if !status.success() {
-        bail!("glib-compile-resources が失敗しました");
+        bail!("glib-compile-resources failed");
     }
     Ok(())
 }
@@ -79,9 +79,9 @@ fn compile_blueprint(src: &Path, dest: &Path) -> Result<()> {
         .arg(dest)
         .arg(src)
         .status()
-        .with_context(|| format!("blueprint-compiler を実行できません: {}", src.display()))?;
+        .with_context(|| format!("Could not run blueprint-compiler: {}", src.display()))?;
     if !status.success() {
-        bail!("Blueprint のコンパイルに失敗しました: {}", src.display());
+        bail!("Failed to compile Blueprint: {}", src.display());
     }
     Ok(())
 }

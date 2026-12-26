@@ -82,57 +82,57 @@ impl AnalysisPanel {
 
     pub fn show_search_info(&self, info: Option<&SearchInfo>, side_to_move: Color) {
         let Some(info) = info else {
-            self.set_summary("評価値: —", "深さ: —", "NPS: —", "読み筋: —");
+            self.set_summary("Eval: —", "Depth: —", "NPS: —", "PV: —");
             return;
         };
         let eval = match info.score.map(|s| s.normalize_for_black(side_to_move)) {
-            Some(Score::Cp(v)) => format!("評価値: {:+}", v),
-            Some(Score::Mate(v)) if v > 0 => format!("評価値: 詰 {v}"),
-            Some(Score::Mate(v)) => format!("評価値: 被詰 {}", -v),
-            None => "評価値: —".to_string(),
+            Some(Score::Cp(v)) => format!("Eval: {:+}", v),
+            Some(Score::Mate(v)) if v > 0 => format!("Eval: mate in {v}"),
+            Some(Score::Mate(v)) => format!("Eval: mated in {}", -v),
+            None => "Eval: —".to_string(),
         };
         let depth = info
             .depth
-            .map(|d| format!("深さ: {d}"))
-            .unwrap_or_else(|| "深さ: —".to_string());
+            .map(|d| format!("Depth: {d}"))
+            .unwrap_or_else(|| "Depth: —".to_string());
         let nps = info
             .nps
             .map(|n| format!("NPS: {n}"))
             .unwrap_or_else(|| "NPS: —".to_string());
         let pv = if info.pv.is_empty() {
-            "読み筋: —".to_string()
+            "PV: —".to_string()
         } else {
-            format!("読み筋: {}", info.pv.join(" "))
+            format!("PV: {}", info.pv.join(" "))
         };
         self.set_summary(&eval, &depth, &nps, &pv);
     }
 
     pub fn show_move_record(&self, record: Option<&MoveRecord>, ply: Option<i64>) {
         let Some(record) = record else {
-            self.set_summary("評価値: —", "深さ: —", "NPS: —", "読み筋: —");
+            self.set_summary("Eval: —", "Depth: —", "NPS: —", "PV: —");
             return;
         };
         let eval = if let Some(cp) = record.eval_cp {
-            format!("評価値: {:+}", cp)
+            format!("Eval: {:+}", cp)
         } else if let Some(mate) = record.eval_mate {
             if mate > 0 {
-                format!("評価値: 詰 {mate}")
+                format!("Eval: mate in {mate}")
             } else {
-                format!("評価値: 被詰 {}", -mate)
+                format!("Eval: mated in {}", -mate)
             }
         } else {
-            "評価値: —".to_string()
+            "Eval: —".to_string()
         };
         let depth = record
             .depth
-            .map(|d| format!("深さ: {d}"))
-            .unwrap_or_else(|| "深さ: —".to_string());
+            .map(|d| format!("Depth: {d}"))
+            .unwrap_or_else(|| "Depth: —".to_string());
         let pv = record
             .pv
             .as_deref()
             .filter(|p| !p.is_empty())
-            .map(|p| format!("読み筋: {p}"))
-            .unwrap_or_else(|| "読み筋: —".to_string());
+            .map(|p| format!("PV: {p}"))
+            .unwrap_or_else(|| "PV: —".to_string());
         let _ = ply;
         self.set_summary(&eval, &depth, "NPS: —", &pv);
     }

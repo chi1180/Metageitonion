@@ -88,9 +88,9 @@ pub fn format_score(info: &SearchInfo, side_to_move: Color) -> Option<String> {
         }
         Score::Mate(v) => {
             if v > 0 {
-                format!("詰 {v}")
+                format!("mate in {v}")
             } else {
-                format!("被詰 {}", -v)
+                format!("mated in {}", -v)
             }
         }
     })

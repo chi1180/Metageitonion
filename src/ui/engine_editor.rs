@@ -17,13 +17,13 @@ pub fn show_engine_editor<F: Fn(EngineProfile) + 'static>(
     on_save: F,
 ) {
     let form = form_dialog(if is_new {
-        "エンジンを登録"
+        "Register Engine"
     } else {
-        "エンジンを編集"
+        "Edit Engine"
     });
-    let cancel_button = form_button("キャンセル", false);
+    let cancel_button = form_button("Cancel", false);
     form.header.pack_start(&cancel_button);
-    let save_button = form_button("保存", true);
+    let save_button = form_button("Save", true);
     form.header.pack_end(&save_button);
     let dialog_for_cancel = form.dialog.clone();
     cancel_button.connect_clicked(move |_| {
@@ -31,38 +31,34 @@ pub fn show_engine_editor<F: Fn(EngineProfile) + 'static>(
     });
 
     let basic_group = adw::PreferencesGroup::new();
-    basic_group.set_title("基本情報");
+    basic_group.set_title("Basic information");
     let name_row = adw::EntryRow::new();
-    name_row.set_title("プロファイル名");
+    name_row.set_title("Profile name");
     name_row.set_text(&profile.name);
     basic_group.add(&name_row);
     let path_row = adw::EntryRow::new();
-    path_row.set_title("実行ファイルのパス");
+    path_row.set_title("Executable path");
     path_row.set_text(&profile.path);
     basic_group.add(&path_row);
     if let Some(usi_name) = &profile.usi_name {
         let row = adw::ActionRow::new();
-        row.set_title("USI 名");
+        row.set_title("USI name");
         row.set_subtitle(usi_name);
         basic_group.add(&row);
     }
     if let Some(usi_author) = &profile.usi_author {
         let row = adw::ActionRow::new();
-        row.set_title("作者");
+        row.set_title("Author");
         row.set_subtitle(usi_author);
         basic_group.add(&row);
     }
     form.page.add(&basic_group);
 
     let think_group = adw::PreferencesGroup::new();
-    think_group.set_title("思考設定");
+    think_group.set_title("Search settings");
     let mode_row = adw::ComboRow::new();
-    mode_row.set_title("思考モード");
-    let mode_labels = [
-        "思考時間 (movetime)",
-        "探索深さ (depth)",
-        "ノード数 (nodes)",
-    ];
+    mode_row.set_title("Search mode");
+    let mode_labels = ["Time (movetime)", "Depth (depth)", "Nodes (nodes)"];
     let mode_model = gtk::StringList::new(&mode_labels);
     mode_row.set_model(Some(&mode_model));
     let initial_mode_index = match profile.think.mode {
@@ -73,7 +69,7 @@ pub fn show_engine_editor<F: Fn(EngineProfile) + 'static>(
     mode_row.set_selected(initial_mode_index);
     think_group.add(&mode_row);
     let value_row = adw::SpinRow::with_range(1.0, 600_000.0, 100.0);
-    value_row.set_title("値");
+    value_row.set_title("Value");
     value_row.set_digits(0);
     set_think_range(&value_row, profile.think.mode);
     value_row.set_value(profile.think.value as f64);
@@ -86,8 +82,10 @@ pub fn show_engine_editor<F: Fn(EngineProfile) + 'static>(
     form.page.add(&think_group);
 
     let options_group = adw::PreferencesGroup::new();
-    options_group.set_title("USI オプション");
-    options_group.set_description(Some("エンジンが公開した option 定義から自動生成しています"));
+    options_group.set_title("USI options");
+    options_group.set_description(Some(
+        "Generated automatically from the options published by the engine",
+    ));
     let pressed: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
     let mut getters: Vec<(String, Box<dyn Fn() -> String>)> = Vec::new();
     for option in &profile.option_defs {
@@ -172,8 +170,8 @@ pub fn show_engine_editor<F: Fn(EngineProfile) + 'static>(
     }
     if profile.option_defs.is_empty() {
         let row = adw::ActionRow::new();
-        row.set_title("USI オプションはありません");
-        row.set_subtitle("エンジンが option 行を公開していません");
+        row.set_title("No USI options");
+        row.set_subtitle("The engine did not publish any option lines");
         options_group.add(&row);
     }
     form.page.add(&options_group);
@@ -188,16 +186,16 @@ pub fn show_engine_editor<F: Fn(EngineProfile) + 'static>(
         if updated.name.is_empty() {
             show_alert(
                 &parent_widget,
-                "入力エラー",
-                "プロファイル名を入力してください。",
+                "Input error",
+                "Please enter a profile name.",
             );
             return;
         }
         if updated.path.is_empty() {
             show_alert(
                 &parent_widget,
-                "入力エラー",
-                "実行ファイルのパスを入力してください。",
+                "Input error",
+                "Please enter the executable path.",
             );
             return;
         }

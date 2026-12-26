@@ -33,8 +33,8 @@ impl ManagerCtx {
                 Ok(Ok(profiles)) => ctx.render(profiles),
                 Ok(Err(err)) => show_alert(
                     &ctx.parent_widget,
-                    "データベースエラー",
-                    &format!("エンジン一覧を読み込めませんでした: {err}"),
+                    "Database error",
+                    &format!("Could not load engines: {err}"),
                 ),
                 Err(_) => {}
             }
@@ -47,8 +47,8 @@ impl ManagerCtx {
         }
         if profiles.is_empty() {
             let row = adw::ActionRow::new();
-            row.set_title("登録されたエンジンはありません");
-            row.set_subtitle("右上の「＋」から USI エンジンを登録してください");
+            row.set_title("No engines registered");
+            row.set_subtitle("Use the + button above to register a USI engine");
             self.group.add(&row);
             self.rows.borrow_mut().push(row);
             return;
@@ -58,7 +58,7 @@ impl ManagerCtx {
             row.set_title(&profile.name);
             let think = format!("{} {}", profile.think.mode.as_str(), profile.think.value);
             let subtitle = format!(
-                "{}\n思考設定: {} / {}",
+                "{}\nSearch: {} / {}",
                 profile
                     .usi_name
                     .clone()
@@ -68,10 +68,10 @@ impl ManagerCtx {
             );
             row.set_subtitle(&subtitle);
             let edit_button = gtk::Button::from_icon_name("document-edit-symbolic");
-            edit_button.set_tooltip_text(Some("編集"));
+            edit_button.set_tooltip_text(Some("Edit"));
             edit_button.add_css_class("flat");
             let delete_button = gtk::Button::from_icon_name("user-trash-symbolic");
-            delete_button.set_tooltip_text(Some("削除"));
+            delete_button.set_tooltip_text(Some("Delete"));
             delete_button.add_css_class("flat");
             delete_button.add_css_class("destructive-action");
             row.add_suffix(&edit_button);
@@ -108,8 +108,8 @@ impl ManagerCtx {
                                 }
                                 Ok(Err(err)) => show_alert(
                                     &ctx.parent_widget,
-                                    "保存エラー",
-                                    &format!("エンジンを保存できませんでした: {err}"),
+                                    "Save error",
+                                    &format!("Could not save engine: {err}"),
                                 ),
                                 Err(_) => {}
                             }
@@ -128,9 +128,9 @@ impl ManagerCtx {
                 let parent = ctx.parent_widget.clone();
                 confirm(
                     &parent,
-                    "エンジンを削除",
-                    &format!("「{name}」を削除しますか？ 対局履歴は残ります。"),
-                    "削除",
+                    "Delete Engine",
+                    &format!("Delete \"{name}\"? Game history will be kept."),
+                    "Delete",
                     true,
                     move || {
                         let ctx = Rc::clone(&ctx);
@@ -147,8 +147,8 @@ impl ManagerCtx {
                                 }
                                 Ok(Err(err)) => show_alert(
                                     &ctx.parent_widget,
-                                    "削除エラー",
-                                    &format!("エンジンを削除できませんでした: {err}"),
+                                    "Delete error",
+                                    &format!("Could not delete engine: {err}"),
                                 ),
                                 Err(_) => {}
                             }
@@ -169,11 +169,11 @@ pub fn show_engine_manager<F: Fn() + 'static>(
     default_think: ThinkConfig,
     on_changed: F,
 ) {
-    let form = form_dialog("エンジン管理");
-    let close_button = form_button("閉じる", false);
+    let form = form_dialog("Engine Manager");
+    let close_button = form_button("Close", false);
     form.header.pack_start(&close_button);
     let add_button = gtk::Button::from_icon_name("list-add-symbolic");
-    add_button.set_tooltip_text(Some("エンジンを追加"));
+    add_button.set_tooltip_text(Some("Add engine"));
     add_button.add_css_class("suggested-action");
     form.header.pack_end(&add_button);
     let dialog_for_close = form.dialog.clone();
@@ -182,9 +182,9 @@ pub fn show_engine_manager<F: Fn() + 'static>(
     });
 
     let group = adw::PreferencesGroup::new();
-    group.set_title("登録済みエンジン");
+    group.set_title("Registered engines");
     group.set_description(Some(
-        "実行ファイルを登録すると usi を送って名前・作者・オプション定義を取得します",
+        "Registering an executable sends usi to read its name, author and option definitions",
     ));
     form.page.add(&group);
 
@@ -203,7 +203,7 @@ pub fn show_engine_manager<F: Fn() + 'static>(
     let ctx_add = Rc::clone(&ctx);
     add_button.connect_clicked(move |_| {
         let file_dialog = gtk::FileDialog::new();
-        file_dialog.set_title("USI エンジンの実行ファイルを選択");
+        file_dialog.set_title("Select USI Engine Executable");
         let ctx = Rc::clone(&ctx_add);
         let parent_window = ctx.parent_window.clone();
         file_dialog.open(
@@ -216,8 +216,8 @@ pub fn show_engine_manager<F: Fn() + 'static>(
                 let Some(path) = file.path() else {
                     show_alert(
                         &ctx.parent_widget,
-                        "エンジンの登録",
-                        "選択したファイルのパスを取得できませんでした。",
+                        "Register Engine",
+                        "Could not get the path of the selected file.",
                     );
                     return;
                 };
@@ -244,7 +244,7 @@ fn probe_and_edit(ctx: Rc<ManagerCtx>, path: PathBuf) {
                 let file_stem = path
                     .file_stem()
                     .and_then(|s| s.to_str())
-                    .unwrap_or("エンジン")
+                    .unwrap_or("Engine")
                     .to_string();
                 let mut profile = EngineProfile::new(
                     probe.usi_name.clone().unwrap_or(file_stem),
@@ -270,8 +270,8 @@ fn probe_and_edit(ctx: Rc<ManagerCtx>, path: PathBuf) {
                             }
                             Ok(Err(err)) => show_alert(
                                 &ctx.parent_widget,
-                                "保存エラー",
-                                &format!("エンジンを保存できませんでした: {err}"),
+                                "Save error",
+                                &format!("Could not save engine: {err}"),
                             ),
                             Err(_) => {}
                         }
@@ -280,9 +280,9 @@ fn probe_and_edit(ctx: Rc<ManagerCtx>, path: PathBuf) {
             }
             Ok(Err(err)) => show_alert(
                 &ctx.parent_widget,
-                "エンジンを確認できません",
+                "Could not verify engine",
                 &format!(
-                    "usi ハンドシェイクに失敗しました。\nUSI 対応エンジンか確認してください。\n\n{err}"
+                    "The usi handshake failed.\nCheck that the file is a USI-compatible engine.\n\n{err}"
                 ),
             ),
             Err(_) => {}
