@@ -1,0 +1,50 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $AnalysisPanel : Gtk.Box {
+  orientation: vertical;
+  spacing: 8;
+  margin-top: 12;
+  margin-bottom: 12;
+  margin-start: 12;
+  margin-end: 12;
+
+  Gtk.Label turn_label {
+    halign: start;
+    styles ["title-4"]
+  }
+  Gtk.Label eval_label {
+    halign: start;
+    styles ["title-2"]
+  }
+  Gtk.Label depth_label {
+    halign: start;
+  }
+  Gtk.Label nps_label {
+    halign: start;
+  }
+  Gtk.Label pv_label {
+    halign: start;
+    wrap: true;
+    wrap-mode: word_char;
+    selectable: true;
+  }
+  $EvalGraph eval_graph {
+    vexpand: true;
+  }
+  Gtk.Label engine_log_title {
+    halign: start;
+    label: _("エンジンログ");
+    styles ["heading"]
+  }
+  Gtk.ScrolledWindow {
+    min-content-height: 160;
+    vexpand: true;
+    Gtk.TextView engine_log {
+      editable: false;
+      cursor-visible: false;
+      wrap-mode: word_char;
+      monospace: true;
+    }
+  }
+}

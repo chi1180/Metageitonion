@@ -1,0 +1,174 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $MetageitonionWindow : Adw.ApplicationWindow {
+  title: _("Metageitonion");
+  default-width: 1180;
+  default-height: 820;
+
+  content: Adw.NavigationSplitView {
+    sidebar: Adw.NavigationPage {
+      title: _("棋譜と解析");
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {
+          Gtk.StackSwitcher {
+            stack: sidebar_stack;
+          }
+        }
+        content: Gtk.Stack sidebar_stack {
+          Gtk.StackPage {
+            name: "moves";
+            title: _("棋譜");
+            child: Gtk.ScrolledWindow {
+              vexpand: true;
+              child: Gtk.ListView move_list_view {
+                single-click-activate: true;
+              };
+            };
+          }
+          Gtk.StackPage {
+            name: "analysis";
+            title: _("解析");
+            child: $AnalysisPanel analysis_panel {};
+          }
+        };
+      };
+    };
+    content: Adw.NavigationPage {
+      title: _("対局");
+      child: Adw.ToolbarView {
+        [top]
+        Adw.HeaderBar {
+          [start]
+          Gtk.MenuButton {
+            icon-name: "open-menu-symbolic";
+            menu-model: main_menu;
+            tooltip-text: _("メインメニュー");
+          }
+          [end]
+          Gtk.Box {
+            spacing: 6;
+            Gtk.ToggleButton flip_button {
+              icon-name: "object-flip-horizontal-symbolic";
+              tooltip-text: _("盤面を反転");
+            }
+            Gtk.Button new_game_button {
+              icon-name: "list-add-symbolic";
+              tooltip-text: _("新規対局");
+            }
+          }
+        }
+        content: Gtk.Box {
+          orientation: vertical;
+          spacing: 6;
+          margin-top: 8;
+          margin-bottom: 8;
+          margin-start: 12;
+          margin-end: 12;
+          Gtk.Box {
+            orientation: horizontal;
+            spacing: 8;
+            halign: center;
+            $HandWidget white_hand {}
+          }
+          Gtk.Box {
+            orientation: horizontal;
+            spacing: 12;
+            halign: center;
+            $BoardWidget board {}
+            Gtk.Box {
+              orientation: vertical;
+              spacing: 8;
+              valign: center;
+              width-request: 150;
+              Gtk.Button resign_button {
+                label: _("投了");
+                styles ["destructive-action"]
+              }
+              Gtk.Button abort_button {
+                label: _("中断");
+              }
+              Gtk.Label status_label {
+                wrap: true;
+                justify: center;
+                max-width-chars: 22;
+              }
+              Gtk.Label result_label {
+                wrap: true;
+                justify: center;
+                max-width-chars: 22;
+                styles ["heading"]
+              }
+            }
+          }
+          Gtk.Box {
+            orientation: horizontal;
+            spacing: 8;
+            halign: center;
+            $HandWidget black_hand {}
+          }
+          Gtk.Box {
+            orientation: horizontal;
+            spacing: 4;
+            halign: center;
+            margin-top: 4;
+            Gtk.Button first_button {
+              icon-name: "go-first-symbolic";
+              tooltip-text: _("最初へ");
+            }
+            Gtk.Button prev_button {
+              icon-name: "go-previous-symbolic";
+              tooltip-text: _("1手戻る");
+            }
+            Gtk.Label nav_label {
+              margin-start: 8;
+              margin-end: 8;
+              width-chars: 12;
+            }
+            Gtk.Button next_button {
+              icon-name: "go-next-symbolic";
+              tooltip-text: _("1手進む");
+            }
+            Gtk.Button last_button {
+              icon-name: "go-last-symbolic";
+              tooltip-text: _("最後へ");
+            }
+          }
+        };
+      };
+    };
+  };
+
+}
+
+menu main_menu {
+  section {
+    item {
+      label: _("新規対局");
+      action: "win.new-game";
+    }
+    item {
+      label: _("棋譜を開く");
+      action: "win.import-kifu";
+    }
+    item {
+      label: _("棋譜を保存");
+      action: "win.export-kifu";
+    }
+  }
+  section {
+    item {
+      label: _("対局履歴");
+      action: "win.show-history";
+    }
+    item {
+      label: _("エンジン管理");
+      action: "win.manage-engines";
+    }
+    item {
+      label: _("設定");
+      action: "win.preferences";
+    }
+  }
+}

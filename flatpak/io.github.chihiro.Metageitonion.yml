@@ -1,0 +1,27 @@
+app-id: io.github.chihiro.Metageitonion
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+command: metageitonion
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=xdg-data/metageitonion:create
+  # ホスト側の USI エンジンを flatpak-spawn --host で起動するために必要。
+  - --talk-name=org.freedesktop.Flatpak
+
+modules:
+  - name: metageitonion
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --offline
+      - install -Dm755 target/release/metageitonion /app/bin/metageitonion
+      - install -Dm644 data/io.github.chihiro.Metageitonion.desktop.in /app/share/applications/io.github.chihiro.Metageitonion.desktop
+      - install -Dm644 data/io.github.chihiro.Metageitonion.metainfo.xml.in /app/share/metainfo/io.github.chihiro.Metageitonion.metainfo.xml
+      - install -Dm644 data/icons/hicolor/scalable/apps/io.github.chihiro.Metageitonion.svg /app/share/icons/hicolor/scalable/apps/io.github.chihiro.Metageitonion.svg
+    sources:
+      - type: dir
+        path: ..

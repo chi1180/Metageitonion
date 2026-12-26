@@ -1,0 +1,291 @@
+use gtk4 as gtk;
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+use crate::db::engine_repo::{delete_engine, insert_engine, list_engines, update_engine};
+use crate::db::{DbHandle, EngineProfile};
+use crate::engine::{ThinkConfig, probe_engine};
+use gtk::gio;
+use libadwaita as adw;
+use libadwaita::prelude::*;
+
+use super::dialogs::{confirm, form_button, form_dialog, show_alert};
+use super::engine_editor::show_engine_editor;
+
+struct ManagerCtx {
+    db: Rc<DbHandle>,
+    group: adw::PreferencesGroup,
+    rows: RefCell<Vec<adw::ActionRow>>,
+    parent_widget: gtk::Widget,
+    parent_window: gtk::Window,
+    default_think: ThinkConfig,
+    on_changed: Rc<dyn Fn()>,
+}
+
+impl ManagerCtx {
+    fn refresh(self: &Rc<Self>) {
+        let ctx = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let result = ctx.db.call(|conn| list_engines(conn)).recv().await;
+            match result {
+                Ok(Ok(profiles)) => ctx.render(profiles),
+                Ok(Err(err)) => show_alert(
+                    &ctx.parent_widget,
+                    "データベースエラー",
+                    &format!("エンジン一覧を読み込めませんでした: {err}"),
+                ),
+                Err(_) => {}
+            }
+        });
+    }
+
+    fn render(self: &Rc<Self>, profiles: Vec<EngineProfile>) {
+        for row in self.rows.borrow_mut().drain(..) {
+            self.group.remove(&row);
+        }
+        if profiles.is_empty() {
+            let row = adw::ActionRow::new();
+            row.set_title("登録されたエンジンはありません");
+            row.set_subtitle("右上の「＋」から USI エンジンを登録してください");
+            self.group.add(&row);
+            self.rows.borrow_mut().push(row);
+            return;
+        }
+        for profile in profiles {
+            let row = adw::ActionRow::new();
+            row.set_title(&profile.name);
+            let think = format!("{} {}", profile.think.mode.as_str(), profile.think.value);
+            let subtitle = format!(
+                "{}\n思考設定: {} / {}",
+                profile
+                    .usi_name
+                    .clone()
+                    .unwrap_or_else(|| profile.path.clone()),
+                profile.path,
+                think
+            );
+            row.set_subtitle(&subtitle);
+            let edit_button = gtk::Button::from_icon_name("document-edit-symbolic");
+            edit_button.set_tooltip_text(Some("編集"));
+            edit_button.add_css_class("flat");
+            let delete_button = gtk::Button::from_icon_name("user-trash-symbolic");
+            delete_button.set_tooltip_text(Some("削除"));
+            delete_button.add_css_class("flat");
+            delete_button.add_css_class("destructive-action");
+            row.add_suffix(&edit_button);
+            row.add_suffix(&delete_button);
+
+            let ctx_edit = Rc::clone(self);
+            let profile_for_edit = profile.clone();
+            edit_button.connect_clicked(move |_| {
+                let ctx_save = Rc::clone(&ctx_edit);
+                show_engine_editor(
+                    &ctx_edit.parent_widget,
+                    profile_for_edit.clone(),
+                    false,
+                    move |updated| {
+                        let ctx = Rc::clone(&ctx_save);
+                        let is_new = updated.id == 0;
+                        glib::spawn_future_local(async move {
+                            let result = ctx
+                                .db
+                                .call(move |conn| {
+                                    if is_new {
+                                        let _ = insert_engine(conn, &updated)?;
+                                        Ok::<(), crate::db::DbError>(())
+                                    } else {
+                                        update_engine(conn, &updated)
+                                    }
+                                })
+                                .recv()
+                                .await;
+                            match result {
+                                Ok(Ok(())) => {
+                                    ctx.refresh();
+                                    (ctx.on_changed)();
+                                }
+                                Ok(Err(err)) => show_alert(
+                                    &ctx.parent_widget,
+                                    "保存エラー",
+                                    &format!("エンジンを保存できませんでした: {err}"),
+                                ),
+                                Err(_) => {}
+                            }
+                        });
+                    },
+                );
+            });
+
+            let ctx_delete = Rc::clone(self);
+            let profile_id = profile.id;
+            let profile_name = profile.name.clone();
+            delete_button.connect_clicked(move |_| {
+                let ctx = Rc::clone(&ctx_delete);
+                let id = profile_id;
+                let name = profile_name.clone();
+                let parent = ctx.parent_widget.clone();
+                confirm(
+                    &parent,
+                    "エンジンを削除",
+                    &format!("「{name}」を削除しますか？ 対局履歴は残ります。"),
+                    "削除",
+                    true,
+                    move || {
+                        let ctx = Rc::clone(&ctx);
+                        glib::spawn_future_local(async move {
+                            let result = ctx
+                                .db
+                                .call(move |conn| delete_engine(conn, id))
+                                .recv()
+                                .await;
+                            match result {
+                                Ok(Ok(())) => {
+                                    ctx.refresh();
+                                    (ctx.on_changed)();
+                                }
+                                Ok(Err(err)) => show_alert(
+                                    &ctx.parent_widget,
+                                    "削除エラー",
+                                    &format!("エンジンを削除できませんでした: {err}"),
+                                ),
+                                Err(_) => {}
+                            }
+                        });
+                    },
+                );
+            });
+
+            self.group.add(&row);
+            self.rows.borrow_mut().push(row);
+        }
+    }
+}
+
+pub fn show_engine_manager<F: Fn() + 'static>(
+    parent: &impl IsA<gtk::Window>,
+    db: Rc<DbHandle>,
+    default_think: ThinkConfig,
+    on_changed: F,
+) {
+    let form = form_dialog("エンジン管理");
+    let close_button = form_button("閉じる", false);
+    form.header.pack_start(&close_button);
+    let add_button = gtk::Button::from_icon_name("list-add-symbolic");
+    add_button.set_tooltip_text(Some("エンジンを追加"));
+    add_button.add_css_class("suggested-action");
+    form.header.pack_end(&add_button);
+    let dialog_for_close = form.dialog.clone();
+    close_button.connect_clicked(move |_| {
+        dialog_for_close.close();
+    });
+
+    let group = adw::PreferencesGroup::new();
+    group.set_title("登録済みエンジン");
+    group.set_description(Some(
+        "実行ファイルを登録すると usi を送って名前・作者・オプション定義を取得します",
+    ));
+    form.page.add(&group);
+
+    let parent_window: gtk::Window = parent.as_ref().clone();
+    let parent_widget: gtk::Widget = parent_window.clone().upcast();
+    let ctx = Rc::new(ManagerCtx {
+        db,
+        group,
+        rows: RefCell::new(Vec::new()),
+        parent_widget: parent_widget.clone(),
+        parent_window: parent_window.clone(),
+        default_think,
+        on_changed: Rc::new(on_changed),
+    });
+
+    let ctx_add = Rc::clone(&ctx);
+    add_button.connect_clicked(move |_| {
+        let file_dialog = gtk::FileDialog::new();
+        file_dialog.set_title("USI エンジンの実行ファイルを選択");
+        let ctx = Rc::clone(&ctx_add);
+        let parent_window = ctx.parent_window.clone();
+        file_dialog.open(
+            Some(&parent_window),
+            None::<&gio::Cancellable>,
+            move |result| {
+                let Ok(file) = result else {
+                    return;
+                };
+                let Some(path) = file.path() else {
+                    show_alert(
+                        &ctx.parent_widget,
+                        "エンジンの登録",
+                        "選択したファイルのパスを取得できませんでした。",
+                    );
+                    return;
+                };
+                probe_and_edit(Rc::clone(&ctx), path);
+            },
+        );
+    });
+
+    ctx.refresh();
+    form.dialog.present(Some(parent.as_ref()));
+}
+
+fn probe_and_edit(ctx: Rc<ManagerCtx>, path: PathBuf) {
+    let (tx, rx) = async_channel::bounded(1);
+    let probe_path = path.clone();
+    std::thread::spawn(move || {
+        let result = probe_engine(&probe_path, Duration::from_secs(10));
+        let _ = tx.send_blocking(result);
+    });
+    glib::spawn_future_local(async move {
+        let result = rx.recv().await;
+        match result {
+            Ok(Ok(probe)) => {
+                let file_stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("エンジン")
+                    .to_string();
+                let mut profile = EngineProfile::new(
+                    probe.usi_name.clone().unwrap_or(file_stem),
+                    path.to_string_lossy().to_string(),
+                );
+                profile.usi_name = probe.usi_name;
+                profile.usi_author = probe.usi_author;
+                profile.option_defs = probe.options;
+                profile.think = ctx.default_think;
+                let ctx_save = Rc::clone(&ctx);
+                show_engine_editor(&ctx.parent_widget, profile, true, move |updated| {
+                    let ctx = Rc::clone(&ctx_save);
+                    glib::spawn_future_local(async move {
+                        let result = ctx
+                            .db
+                            .call(move |conn| insert_engine(conn, &updated))
+                            .recv()
+                            .await;
+                        match result {
+                            Ok(Ok(_)) => {
+                                ctx.refresh();
+                                (ctx.on_changed)();
+                            }
+                            Ok(Err(err)) => show_alert(
+                                &ctx.parent_widget,
+                                "保存エラー",
+                                &format!("エンジンを保存できませんでした: {err}"),
+                            ),
+                            Err(_) => {}
+                        }
+                    });
+                });
+            }
+            Ok(Err(err)) => show_alert(
+                &ctx.parent_widget,
+                "エンジンを確認できません",
+                &format!(
+                    "usi ハンドシェイクに失敗しました。\nUSI 対応エンジンか確認してください。\n\n{err}"
+                ),
+            ),
+            Err(_) => {}
+        }
+    });
+}
