@@ -1,0 +1,32 @@
+[package]
+name = "metageitonion"
+version = "0.1.0"
+edition = "2024"
+description = "GNOME 向け USI エンジン対局将棋アプリ"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "metageitonion"
+path = "src/main.rs"
+
+[lib]
+name = "metageitonion"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1.0"
+async-channel = "2.5"
+chrono = "0.4"
+gio = "0.22"
+glib = { version = "0.22", features = ["futures"] }
+gtk4 = { version = "0.11", features = ["v4_14"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }
+rusqlite = "0.32"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[build-dependencies]
+anyhow = "1.0"
