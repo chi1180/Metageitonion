@@ -2,25 +2,38 @@ use gtk4 as gtk;
 use std::cell::RefCell;
 use std::sync::OnceLock;
 
-use crate::game::{Move, Position, Square};
+use crate::game::{Color, Move, Position, Square};
 use gtk::graphene;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{Snapshot, gdk, glib, gsk};
 
 use super::piece_draw::{
-    board_colors, board_frame_color, color_from_hex, draw_piece, draw_text_centered, square_rect,
+    board_palette, color_from_hex, draw_piece, draw_text_centered, fill_rounded_gradient,
+    rounded_rect_path, square_rect, stroke_rounded,
 };
 
 #[derive(Default)]
 pub(crate) struct BoardState {
     position: Option<Position>,
-    flipped: bool,
+    white_at_bottom: bool,
     selected: Option<Square>,
     last_move: Option<Move>,
+    check: Option<Square>,
+    drag_piece: Option<PieceGhost>,
     interactive: bool,
     board_theme: String,
     piece_theme: String,
+}
+
+/// A piece being dragged: what to draw and where the pointer is (widget coords).
+#[derive(Clone)]
+pub(crate) struct PieceGhost {
+    kind: crate::game::PieceKind,
+    color: crate::game::Color,
+    from: Option<crate::game::Square>,
+    x: f32,
+    y: f32,
 }
 
 glib::wrapper! {
@@ -41,8 +54,8 @@ impl BoardWidget {
         self.queue_draw();
     }
 
-    pub fn set_flipped(&self, flipped: bool) {
-        self.imp().state.borrow_mut().flipped = flipped;
+    pub fn set_white_at_bottom(&self, white_at_bottom: bool) {
+        self.imp().state.borrow_mut().white_at_bottom = white_at_bottom;
         self.queue_draw();
     }
 
@@ -53,6 +66,11 @@ impl BoardWidget {
 
     pub fn set_last_move(&self, last_move: Option<Move>) {
         self.imp().state.borrow_mut().last_move = last_move;
+        self.queue_draw();
+    }
+
+    pub fn set_check(&self, check: Option<Square>) {
+        self.imp().state.borrow_mut().check = check;
         self.queue_draw();
     }
 
@@ -114,8 +132,8 @@ impl BoardWidget {
         }
         let col = fx.floor() as u8;
         let row = fy.floor() as u8;
-        let flipped = self.imp().state.borrow().flipped;
-        let (file, rank) = if flipped {
+        let white_at_bottom = self.imp().state.borrow().white_at_bottom;
+        let (file, rank) = if white_at_bottom {
             (col + 1, 9 - row)
         } else {
             (9 - col, row + 1)
@@ -168,6 +186,55 @@ mod imp {
             obj.set_vexpand(true);
             let drag = gtk::GestureDrag::new();
             drag.set_button(gdk::BUTTON_PRIMARY);
+            {
+                drag.connect_drag_begin(glib::clone!(
+                    #[weak(rename_to = widget)]
+                    obj,
+                    move |gesture, start_x, start_y| {
+                        let _ = gesture;
+                        if !widget.imp().state.borrow().interactive {
+                            return;
+                        }
+                        let Some((file, rank)) = widget.square_at(start_x, start_y) else {
+                            return;
+                        };
+                        let position = widget.imp().state.borrow().position.clone();
+                        let piece = position.as_ref().and_then(|p| {
+                            let sq = Square::new(file, rank)?;
+                            p.piece_at(sq)
+                        });
+                        let Some(piece) = piece else {
+                            return;
+                        };
+                        let mut st = widget.imp().state.borrow_mut();
+                        st.drag_piece = Some(PieceGhost {
+                            kind: piece.kind,
+                            color: piece.color,
+                            from: Square::new(file, rank),
+                            x: start_x as f32,
+                            y: start_y as f32,
+                        });
+                        drop(st);
+                        widget.queue_draw();
+                    }
+                ));
+                let weak = obj.downgrade();
+                drag.connect_drag_update(glib::clone!(move |_gesture, off_x, off_y| {
+                    let Some(widget) = weak.upgrade() else {
+                        return;
+                    };
+                    let Some((start_x, start_y)) = _gesture.start_point() else {
+                        return;
+                    };
+                    let mut st = widget.imp().state.borrow_mut();
+                    if let Some(ghost) = st.drag_piece.as_mut() {
+                        ghost.x = (start_x + off_x) as f32;
+                        ghost.y = (start_y + off_y) as f32;
+                    }
+                    drop(st);
+                    widget.queue_draw();
+                }));
+            }
             drag.connect_drag_end(glib::clone!(
                 #[weak(rename_to = widget)]
                 obj,
@@ -178,6 +245,7 @@ mod imp {
                     if !widget.imp().state.borrow().interactive {
                         return;
                     }
+                    widget.imp().state.borrow_mut().drag_piece = None;
                     let distance = (off_x * off_x + off_y * off_y).sqrt();
                     if distance < 12.0 {
                         if let Some((file, rank)) = widget.square_at(start_x, start_y) {
@@ -203,68 +271,156 @@ mod imp {
     }
 
     impl WidgetImpl for BoardWidget {
-        fn measure(&self, _orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
-            (180, 560, -1, -1)
+        fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
+            match orientation {
+                gtk::Orientation::Horizontal => (180, 560, -1, -1),
+                gtk::Orientation::Vertical => (180, 320, -1, -1),
+                _ => (180, 320, -1, -1),
+            }
         }
 
         fn snapshot(&self, snapshot: &Snapshot) {
             let obj = self.obj();
             let (ox, oy, cell, pad) = obj.geometry();
             let state = self.state.borrow();
-            let (board_bg, line_color, star_color) = board_colors(&state.board_theme);
-            let frame_color = board_frame_color(&state.board_theme);
+            let palette = board_palette(&state.board_theme);
             let board_size = cell * 9.0;
-            let frame = (cell * 0.13).clamp(3.0, 7.0);
+            let frame = (cell * 0.13).clamp(4.0, 8.5);
+            let outer_radius = (cell * 0.18).clamp(8.0, 20.0);
+            let inner_radius = (outer_radius - frame).max(4.0);
 
-            let shadow = graphene::Rect::new(
-                ox - frame + 5.0,
-                oy - frame + 7.0,
-                board_size + frame * 2.0,
-                board_size + frame * 2.0,
-            );
-            snapshot.append_color(&color_from_hex("rgba(0, 0, 0, 0.20)"), &shadow);
             let frame_rect = graphene::Rect::new(
                 ox - frame,
                 oy - frame,
                 board_size + frame * 2.0,
                 board_size + frame * 2.0,
             );
-            snapshot.append_color(&frame_color, &frame_rect);
-            let board_rect = graphene::Rect::new(ox, oy, board_size, board_size);
-            snapshot.append_color(&board_bg, &board_rect);
-
-            // Subtle wood grain so the board reads as a wooden board rather than flat fill.
-            let grain = color_from_hex("rgba(95, 58, 20, 0.10)");
-            let grain_builder = gsk::PathBuilder::new();
-            for i in 1..=18 {
-                let y = oy + board_size * (i as f32 / 19.0);
-                grain_builder.move_to(ox, y);
-                grain_builder.line_to(ox + board_size, y);
+            for (spread, color) in [
+                (9.0, "rgba(15, 8, 2, 0.04)"),
+                (6.0, "rgba(15, 8, 2, 0.06)"),
+                (3.5, "rgba(15, 8, 2, 0.08)"),
+            ] {
+                let shadow_rect = graphene::Rect::new(
+                    frame_rect.x() - spread,
+                    frame_rect.y() - spread + 4.0,
+                    frame_rect.width() + spread * 2.0,
+                    frame_rect.height() + spread * 2.0,
+                );
+                let path = rounded_rect_path(&shadow_rect, outer_radius + spread);
+                snapshot.append_fill(&path, gsk::FillRule::Winding, &color_from_hex(color));
             }
-            for i in 1..=6 {
-                let x = ox + board_size * (i as f32 / 7.0);
-                grain_builder.move_to(x, oy);
-                grain_builder.line_to(x, oy + board_size);
+            fill_rounded_gradient(
+                snapshot,
+                &frame_rect,
+                outer_radius,
+                &palette.frame_top,
+                &palette.frame_bottom,
+            );
+            stroke_rounded(
+                snapshot,
+                &frame_rect,
+                outer_radius,
+                1.2,
+                &palette.frame_border,
+            );
+            let bevel_rect = graphene::Rect::new(
+                frame_rect.x() + 1.4,
+                frame_rect.y() + 1.4,
+                frame_rect.width() - 2.8,
+                frame_rect.height() - 2.8,
+            );
+            stroke_rounded(
+                snapshot,
+                &bevel_rect,
+                (outer_radius - 1.4).max(1.0),
+                0.9,
+                &palette.frame_highlight,
+            );
+
+            let board_rect = graphene::Rect::new(ox, oy, board_size, board_size);
+            let board_clip = gsk::RoundedRect::from_rect(board_rect, inner_radius);
+            snapshot.push_rounded_clip(&board_clip);
+
+            snapshot.append_linear_gradient(
+                &board_rect,
+                &graphene::Point::new(ox, oy),
+                &graphene::Point::new(ox + board_size, oy + board_size),
+                &[
+                    gsk::ColorStop::new(0.0, palette.board_top),
+                    gsk::ColorStop::new(1.0, palette.board_bottom),
+                ],
+            );
+
+            // Soft curved wood-grain lines give the board a crafted look.
+            let grain_builder = gsk::PathBuilder::new();
+            for i in 0..14 {
+                let t = (i as f32 + 0.5) / 14.0;
+                let y = oy + board_size * t;
+                let a = (i as f32 * 1.7).sin() * cell * 0.10;
+                let b = (i as f32 * 2.3).cos() * cell * 0.10;
+                grain_builder.move_to(ox, y);
+                grain_builder.cubic_to(
+                    ox + board_size * 0.33,
+                    y + a,
+                    ox + board_size * 0.66,
+                    y + b,
+                    ox + board_size,
+                    y,
+                );
             }
             let grain_path = grain_builder.to_path();
-            snapshot.append_stroke(&grain_path, &gsk::Stroke::new(1.0), &grain);
+            snapshot.append_stroke(
+                &grain_path,
+                &gsk::Stroke::new((cell * 0.018).clamp(0.8, 1.6)),
+                &palette.grain,
+            );
+            snapshot.append_linear_gradient(
+                &board_rect,
+                &graphene::Point::new(ox, oy),
+                &graphene::Point::new(ox + board_size, oy + board_size),
+                &[
+                    gsk::ColorStop::new(0.0, color_from_hex("rgba(255, 255, 250, 0.10)")),
+                    gsk::ColorStop::new(0.45, color_from_hex("rgba(255, 255, 250, 0.0)")),
+                    gsk::ColorStop::new(1.0, color_from_hex("rgba(50, 26, 4, 0.07)")),
+                ],
+            );
 
+            let highlight_rect = |file: u8, rank: u8| {
+                let rect = square_rect(file, rank, ox, oy, cell, state.white_at_bottom);
+                let inset = cell * 0.05;
+                graphene::Rect::new(
+                    rect.x() + inset,
+                    rect.y() + inset,
+                    rect.width() - inset * 2.0,
+                    rect.height() - inset * 2.0,
+                )
+            };
             if let Some(mv) = state.last_move {
-                let highlight = color_from_hex("rgba(255, 214, 0, 0.34)");
                 for (file, rank) in square_pair(mv) {
-                    let rect = square_rect(file, rank, ox, oy, cell, state.flipped);
-                    snapshot.append_color(&highlight, &rect);
+                    let rect = highlight_rect(file, rank);
+                    let path = rounded_rect_path(&rect, cell * 0.10);
+                    snapshot.append_fill(&path, gsk::FillRule::Winding, &palette.last_move_fill);
+                    snapshot.append_stroke(
+                        &path,
+                        &gsk::Stroke::new(1.2),
+                        &palette.last_move_stroke,
+                    );
                 }
             }
+            if let Some(check) = state.check {
+                let rect = highlight_rect(check.file(), check.rank());
+                let path = rounded_rect_path(&rect, cell * 0.10);
+                snapshot.append_fill(&path, gsk::FillRule::Winding, &palette.check_fill);
+                snapshot.append_stroke(&path, &gsk::Stroke::new(1.6), &palette.check_stroke);
+            }
             if let Some(sel) = state.selected {
-                let highlight = color_from_hex("rgba(48, 136, 240, 0.28)");
-                let rect = square_rect(sel.file(), sel.rank(), ox, oy, cell, state.flipped);
-                snapshot.append_color(&highlight, &rect);
-                let border = square_outline(rect);
-                snapshot.append_stroke(&border, &gsk::Stroke::new(2.4), &color_from_hex("#1c71d8"));
+                let rect = highlight_rect(sel.file(), sel.rank());
+                let path = rounded_rect_path(&rect, cell * 0.10);
+                snapshot.append_fill(&path, gsk::FillRule::Winding, &palette.selected_fill);
+                snapshot.append_stroke(&path, &gsk::Stroke::new(2.2), &palette.selected_stroke);
             }
 
-            let line_w = (cell * 0.022).clamp(1.1, 1.8);
+            let line_w = (cell * 0.018).clamp(1.0, 1.6);
             let builder = gsk::PathBuilder::new();
             for i in 0..=9 {
                 let t = i as f32 * cell;
@@ -274,47 +430,68 @@ mod imp {
                 builder.line_to(ox + board_size, oy + t);
             }
             let path = builder.to_path();
-            snapshot.append_stroke(&path, &gsk::Stroke::new(line_w), &line_color);
+            snapshot.append_stroke(&path, &gsk::Stroke::new(line_w), &palette.line);
+            stroke_rounded(
+                snapshot,
+                &board_rect,
+                inner_radius,
+                line_w * 1.35,
+                &palette.line,
+            );
 
             // Star dots sit on grid intersections.
-            let dot = (cell * 0.055).clamp(2.4, 4.0);
+            let dot = (cell * 0.050).clamp(2.0, 3.8);
             let star_builder = gsk::PathBuilder::new();
             for &(cx, cy) in &[(3.0f32, 3.0f32), (3.0, 6.0), (6.0, 3.0), (6.0, 6.0)] {
                 star_builder.add_circle(&graphene::Point::new(ox + cx * cell, oy + cy * cell), dot);
             }
             let star_path = star_builder.to_path();
-            snapshot.append_fill(&star_path, gsk::FillRule::Winding, &star_color);
+            snapshot.append_fill(&star_path, gsk::FillRule::Winding, &palette.star);
+            snapshot.pop();
 
             // Coordinate labels: files along the top, ranks along the right.
-            let label_px = (cell * 0.28).clamp(10.0, 16.0);
+            let label_px = (cell * 0.27).clamp(10.0, 15.0);
             let top_y = (oy - pad * 0.55).max(label_px * 0.65);
             let right_x = ox + board_size + pad * 0.55;
             for col in 0..9u8 {
-                let file = if state.flipped { col + 1 } else { 9 - col };
+                let file = if state.white_at_bottom {
+                    col + 1
+                } else {
+                    9 - col
+                };
                 draw_text_centered(
                     snapshot,
                     &*obj,
                     graphene::Point::new(ox + (col as f32 + 0.5) * cell, top_y),
                     &file.to_string(),
                     label_px,
-                    &line_color,
+                    &palette.coordinate,
                     true,
                 );
             }
             for row in 0..9u8 {
-                let rank = if state.flipped { 9 - row } else { row + 1 };
+                let rank = if state.white_at_bottom {
+                    9 - row
+                } else {
+                    row + 1
+                };
                 draw_text_centered(
                     snapshot,
                     &*obj,
                     graphene::Point::new(right_x, oy + (row as f32 + 0.5) * cell),
                     rank_kanji(rank),
                     label_px,
-                    &line_color,
+                    &palette.coordinate,
                     true,
                 );
             }
 
             if let Some(position) = &state.position {
+                let bottom_color = if state.white_at_bottom {
+                    Color::White
+                } else {
+                    Color::Black
+                };
                 for rank in 1..=9u8 {
                     for file in 1..=9u8 {
                         let Some(sq) = Square::new(file, rank) else {
@@ -323,35 +500,44 @@ mod imp {
                         let Some(piece) = position.piece_at(sq) else {
                             continue;
                         };
-                        let rect = square_rect(file, rank, ox, oy, cell, state.flipped);
+                        if state
+                            .drag_piece
+                            .as_ref()
+                            .is_some_and(|ghost| ghost.from == Some(sq))
+                        {
+                            continue;
+                        }
+                        let rect = square_rect(file, rank, ox, oy, cell, state.white_at_bottom);
                         let selected = state.selected == Some(sq);
                         draw_piece(
                             snapshot,
                             &*obj,
                             rect,
                             piece.kind,
-                            piece.color,
                             &state.piece_theme,
                             selected,
+                            piece.color != bottom_color,
+                            &palette,
                         );
                     }
+                }
+                if let Some(ghost) = &state.drag_piece {
+                    let rect =
+                        graphene::Rect::new(ghost.x - cell / 2.0, ghost.y - cell / 2.0, cell, cell);
+                    draw_piece(
+                        snapshot,
+                        &*obj,
+                        rect,
+                        ghost.kind,
+                        &state.piece_theme,
+                        false,
+                        ghost.color != bottom_color,
+                        &palette,
+                    );
                 }
             }
         }
     }
-}
-
-fn square_outline(rect: graphene::Rect) -> gsk::Path {
-    let builder = gsk::PathBuilder::new();
-    builder.move_to(rect.x() + 1.0, rect.y() + 1.0);
-    builder.line_to(rect.x() + rect.width() - 1.0, rect.y() + 1.0);
-    builder.line_to(
-        rect.x() + rect.width() - 1.0,
-        rect.y() + rect.height() - 1.0,
-    );
-    builder.line_to(rect.x() + 1.0, rect.y() + rect.height() - 1.0);
-    builder.close();
-    builder.to_path()
 }
 
 fn rank_kanji(rank: u8) -> &'static str {

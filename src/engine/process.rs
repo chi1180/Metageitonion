@@ -48,7 +48,13 @@ fn build_engine_command(path: &Path) -> Command {
         cmd.arg(path);
         cmd
     } else {
-        Command::new(path)
+        let mut cmd = Command::new(path);
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            cmd.current_dir(parent);
+        }
+        cmd
     }
 }
 

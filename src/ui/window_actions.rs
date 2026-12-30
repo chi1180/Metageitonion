@@ -1,23 +1,25 @@
-use crate::db::engine_repo::list_engines;
+use std::rc::Rc;
+use std::time::Duration;
+
 use crate::game::{
     Color, GameResult, HAND_ORDER, Move, Position, Square, classify_foul, in_promotion_zone,
     is_forced_promotion,
 };
 use crate::kifu::KifuRecord;
 use crate::session::HumanMoveOutcome;
+use gtk::gdk;
 use gtk::gio;
 use gtk::glib;
-use gtk::prelude::*;
 use gtk4 as gtk;
+use libadwaita::prelude::*;
 
 use super::dialogs::{choose_promotion, confirm, show_alert, show_foul, show_result};
 use super::engine_manager::show_engine_manager;
-use super::game_setup::show_new_game;
-use super::history_view::show_history;
 use super::kifu_actions;
 use super::move_list::MoveListView;
 use super::preferences::show_preferences;
-use super::window::MetageitonionWindow;
+use super::shortcuts;
+use super::window::{MetageitonionWindow, takeback_target};
 
 impl MetageitonionWindow {
     pub(crate) fn setup_ui(&self) {
@@ -30,6 +32,7 @@ impl MetageitonionWindow {
             }
         });
         self.state_mut().move_list = Some(move_list);
+        self.setup_history_ui();
 
         let weak = self.downgrade();
         imp.board.connect_square_clicked(move |_, file, rank| {
@@ -59,31 +62,35 @@ impl MetageitonionWindow {
         let weak = self.downgrade();
         imp.first_button.connect_clicked(move |_| {
             if let Some(w) = weak.upgrade() {
+                w.stop_replay();
                 w.navigate_to(0);
             }
         });
         let weak = self.downgrade();
         imp.prev_button.connect_clicked(move |_| {
             if let Some(w) = weak.upgrade() {
+                w.stop_replay();
                 w.navigate_step(-1);
             }
         });
         let weak = self.downgrade();
         imp.next_button.connect_clicked(move |_| {
             if let Some(w) = weak.upgrade() {
+                w.stop_replay();
                 w.navigate_step(1);
             }
         });
         let weak = self.downgrade();
         imp.last_button.connect_clicked(move |_| {
             if let Some(w) = weak.upgrade() {
+                w.stop_replay();
                 w.navigate_to_last();
             }
         });
         let weak = self.downgrade();
-        imp.flip_button.connect_toggled(move |button| {
+        imp.replay_button.connect_clicked(move |_| {
             if let Some(w) = weak.upgrade() {
-                w.on_flip_toggled(button.is_active());
+                w.toggle_replay();
             }
         });
         let weak = self.downgrade();
@@ -92,6 +99,49 @@ impl MetageitonionWindow {
                 w.open_new_game();
             }
         });
+        let weak = self.downgrade();
+        imp.preview_home_button.connect_clicked(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.back_to_history();
+            }
+        });
+        let weak = self.downgrade();
+        imp.left_panel_button.connect_toggled(move |button| {
+            if let Some(w) = weak.upgrade() {
+                w.on_panel_toggled(true, button.is_active());
+            }
+        });
+        let weak = self.downgrade();
+        imp.right_panel_button.connect_toggled(move |button| {
+            if let Some(w) = weak.upgrade() {
+                w.on_panel_toggled(false, button.is_active());
+            }
+        });
+        let weak = self.downgrade();
+        imp.left_sidebar.connect_show_sidebar_notify(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.on_sidebar_visibility_changed(true);
+            }
+        });
+        let weak = self.downgrade();
+        imp.right_sidebar.connect_show_sidebar_notify(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.on_sidebar_visibility_changed(false);
+            }
+        });
+        let weak = self.downgrade();
+        imp.takeback_button.connect_clicked(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.on_takeback_clicked();
+            }
+        });
+        let weak = self.downgrade();
+        imp.main_stack
+            .connect_notify_local(Some("visible-child-name"), move |_, _| {
+                if let Some(w) = weak.upgrade() {
+                    w.on_page_changed();
+                }
+            });
         let weak = self.downgrade();
         imp.resign_button.connect_clicked(move |_| {
             if let Some(w) = weak.upgrade() {
@@ -111,12 +161,136 @@ impl MetageitonionWindow {
             None => glib::Propagation::Proceed,
         });
 
+        // Keyboard navigation: arrows step through moves, Home/End jump to the
+        // first/last position, and P toggles replay in review mode. Text entries
+        // keep their own key handling because focused widgets consume the key
+        // event first.
+        let key = gtk::EventControllerKey::new();
+        let weak = self.downgrade();
+        key.connect_key_pressed(move |_ctrl, keyval, _keycode, state| {
+            let Some(w) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            match keyval {
+                gdk::Key::Left => {
+                    w.stop_replay();
+                    w.navigate_step(-1);
+                    glib::Propagation::Stop
+                }
+                gdk::Key::Right => {
+                    w.stop_replay();
+                    w.navigate_step(1);
+                    glib::Propagation::Stop
+                }
+                gdk::Key::Home => {
+                    w.stop_replay();
+                    w.navigate_to(0);
+                    glib::Propagation::Stop
+                }
+                gdk::Key::End => {
+                    w.stop_replay();
+                    w.navigate_to_last();
+                    glib::Propagation::Stop
+                }
+                gdk::Key::p | gdk::Key::P => {
+                    let modifiers = gdk::ModifierType::CONTROL_MASK
+                        | gdk::ModifierType::ALT_MASK
+                        | gdk::ModifierType::SUPER_MASK
+                        | gdk::ModifierType::META_MASK;
+                    if state.intersects(modifiers) || w.text_input_focused() {
+                        return glib::Propagation::Proceed;
+                    }
+                    let can_replay = w
+                        .state_ref()
+                        .review
+                        .as_ref()
+                        .is_some_and(|review| !review.moves.is_empty());
+                    if can_replay {
+                        w.toggle_replay();
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    }
+                }
+                _ => glib::Propagation::Proceed,
+            }
+        });
+        self.add_controller(key);
+
         self.install_action("new-game", |w| w.open_new_game());
         self.install_action("import-kifu", |w| w.open_import_kifu());
         self.install_action("export-kifu", |w| w.open_export_kifu());
+        self.install_action("show-game", |w| w.switch_to_page("game"));
         self.install_action("show-history", |w| w.open_history());
         self.install_action("manage-engines", |w| w.open_engine_manager());
         self.install_action("preferences", |w| w.open_preferences());
+        self.install_action("toggle-left-sidebar", |w| w.toggle_sidebar(true));
+        self.install_action("toggle-right-sidebar", |w| w.toggle_sidebar(false));
+        self.install_action("show-kifu-tab", |w| w.show_left_tab("kifu"));
+        self.install_action("show-config-tab", |w| w.show_left_tab("config"));
+        self.install_action("replay-toggle", |w| {
+            if !w.text_input_focused() {
+                w.toggle_replay();
+            }
+        });
+        self.install_action("takeback", |w| {
+            if !w.text_input_focused() {
+                w.on_takeback_clicked();
+            }
+        });
+        self.install_action("resign", |w| {
+            if !w.text_input_focused() {
+                w.on_resign_clicked();
+            }
+        });
+        self.install_action("abort", |w| {
+            if !w.text_input_focused() {
+                w.on_abort_clicked();
+            }
+        });
+        self.install_action("focus-history-search", |w| w.focus_history_search());
+        self.install_action("show-shortcuts", |w| w.show_shortcuts_dialog());
+    }
+
+    pub(crate) fn text_input_focused(&self) -> bool {
+        let mut widget = gtk::prelude::RootExt::focus(self);
+        while let Some(current) = widget {
+            if current.is::<gtk::Text>()
+                || current.is::<gtk::Editable>()
+                || current.is::<gtk::SearchEntry>()
+            {
+                return true;
+            }
+            widget = current.parent();
+        }
+        false
+    }
+
+    pub(crate) fn toggle_sidebar(&self, left: bool) {
+        let imp = self.imp_ref();
+        let button = if left {
+            &imp.left_panel_button
+        } else {
+            &imp.right_panel_button
+        };
+        button.set_active(!button.is_active());
+    }
+
+    pub(crate) fn show_left_tab(&self, name: &str) {
+        if self.current_page_is_history() {
+            self.switch_to_page("game");
+        }
+        self.imp_ref().left_stack.set_visible_child_name(name);
+    }
+
+    pub(crate) fn focus_history_search(&self) {
+        self.open_history();
+        self.imp_ref().history_search_entry.grab_focus();
+    }
+
+    pub(crate) fn show_shortcuts_dialog(&self) {
+        let dialog = shortcuts::build_dialog();
+        dialog.present(Some(&self.parent_widget()));
     }
 
     fn install_action<F: Fn(&Self) + 'static>(&self, name: &str, f: F) {
@@ -131,36 +305,30 @@ impl MetageitonionWindow {
     }
 
     pub(crate) fn open_new_game(&self) {
-        let Some(db) = self.state_ref().db() else {
+        if self.active_game_in_progress() {
+            let weak = self.downgrade();
+            confirm(
+                &self.parent_widget(),
+                "Start a New Game",
+                "The current game is still in progress and will be aborted. Start a new game?",
+                "New Game",
+                true,
+                move || {
+                    if let Some(w) = weak.upgrade() {
+                        w.new_game_with_current_config();
+                    }
+                },
+            );
             return;
-        };
-        let settings = self.state_ref().settings.clone();
-        let weak = self.downgrade();
-        let parent = self.parent_widget();
-        glib::spawn_future_local(async move {
-            let rx = db.call(|conn| list_engines(conn));
-            let Ok(result) = rx.recv().await else {
-                return;
-            };
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            match result {
-                Ok(profiles) => {
-                    let weak = window.downgrade();
-                    show_new_game(&parent, profiles, settings, move |profile, side, think| {
-                        if let Some(w) = weak.upgrade() {
-                            w.start_new_game(profile, side, think);
-                        }
-                    });
-                }
-                Err(err) => show_alert(
-                    &parent,
-                    "Database error",
-                    &format!("Could not load engines: {err}"),
-                ),
-            }
-        });
+        }
+        self.new_game_with_current_config();
+    }
+
+    pub(crate) fn active_game_in_progress(&self) -> bool {
+        self.state_ref()
+            .active
+            .as_ref()
+            .is_some_and(|active| active.session.is_active())
     }
 
     pub(crate) fn open_preferences(&self) {
@@ -179,19 +347,30 @@ impl MetageitonionWindow {
             return;
         };
         let default_think = self.state_ref().settings.think;
-        show_engine_manager(self, db, default_think, || {});
+        let weak = self.downgrade();
+        show_engine_manager(self, db, default_think, move || {
+            if let Some(w) = weak.upgrade() {
+                w.load_engines_and_refresh_async();
+            }
+        });
     }
 
     pub(crate) fn open_history(&self) {
-        let Some(db) = self.state_ref().db() else {
-            return;
+        self.switch_to_page("history");
+        self.refresh_history_async();
+    }
+
+    pub(crate) fn back_to_history(&self) {
+        self.stop_replay();
+        let had_review = {
+            let mut st = self.state_mut();
+            st.review.take().is_some()
         };
-        let weak = self.downgrade();
-        show_history(self, db, move |detail, resume| {
-            if let Some(w) = weak.upgrade() {
-                w.enter_review(detail, resume);
-            }
-        });
+        if had_review {
+            self.refresh_all();
+        }
+        self.switch_to_page("history");
+        self.refresh_history_async();
     }
 
     pub(crate) fn open_export_kifu(&self) {
@@ -226,6 +405,26 @@ impl MetageitonionWindow {
     }
 
     pub(crate) fn open_import_kifu(&self) {
+        if self.active_game_in_progress() {
+            let weak = self.downgrade();
+            confirm(
+                &self.parent_widget(),
+                "Open Kifu",
+                "Opening a kifu file will abort the current game. Continue?",
+                "Open Kifu",
+                true,
+                move || {
+                    if let Some(w) = weak.upgrade() {
+                        w.start_import_kifu();
+                    }
+                },
+            );
+            return;
+        }
+        self.start_import_kifu();
+    }
+
+    fn start_import_kifu(&self) {
         let weak = self.downgrade();
         kifu_actions::import_kifu(self, move |record| {
             if let Some(w) = weak.upgrade() {
@@ -234,19 +433,158 @@ impl MetageitonionWindow {
         });
     }
 
-    fn on_flip_toggled(&self, active: bool) {
-        if self.state_ref().suppress_flip {
+    pub(crate) fn on_move_list_activate(&self, position: usize) {
+        if self.state_ref().review.is_some() || self.state_ref().active.is_some() {
+            self.stop_replay();
+            self.navigate_to(position + 1);
+        }
+    }
+
+    pub(crate) fn on_takeback_clicked(&self) {
+        let target = {
+            let st = self.state_ref();
+            if st.review.is_some() {
+                return;
+            }
+            st.active.as_ref().and_then(takeback_target)
+        };
+        let Some(target) = target else {
+            return;
+        };
+        let weak = self.downgrade();
+        confirm(
+            &self.parent_widget(),
+            "Take Back",
+            "Undo your last move and any moves after it? The removed moves are deleted from the saved game.",
+            "Take Back",
+            true,
+            move || {
+                if let Some(w) = weak.upgrade() {
+                    w.rewind_active_to(target);
+                }
+            },
+        );
+    }
+
+    /// When the player is viewing a past human-turn position during an active
+    /// game, return that index so input can rewind the game there first.
+    fn rewind_target_for_input(&self) -> Option<usize> {
+        let st = self.state_ref();
+        if st.review.is_some() {
+            return None;
+        }
+        let active = st.active.as_ref()?;
+        if !active.session.is_active() {
+            return None;
+        }
+        let live = active.positions.len().saturating_sub(1);
+        if active.view_index < live
+            && active
+                .positions
+                .get(active.view_index)
+                .map(|position| position.side_to_move() == active.session.human_color)
+                .unwrap_or(false)
+        {
+            Some(active.view_index)
+        } else {
+            None
+        }
+    }
+
+    /// Prepare for board/hand input: start a game if needed, and confirm before
+    /// rewinding a past position (which deletes later moves from the saved game).
+    fn with_active_input<F: Fn(&Self) + 'static>(&self, action: F) {
+        if !self.ensure_active_game_for_input() {
             return;
         }
-        self.state_mut().settings.flip_board = active;
-        self.save_setting("flip_board", active.to_string());
-        self.refresh_board();
+        if let Some(target) = self.rewind_target_for_input() {
+            let action = Rc::new(action);
+            let weak = self.downgrade();
+            confirm(
+                &self.parent_widget(),
+                "Rewind Game",
+                "Playing from a past position will remove all later moves from the saved game. Continue?",
+                "Rewind and Play",
+                true,
+                move || {
+                    if let Some(w) = weak.upgrade()
+                        && w.rewind_active_to(target)
+                    {
+                        action(&w);
+                    }
+                },
+            );
+            return;
+        }
+        action(self);
+    }
+
+    /// Stops the automatic replay timer, if one is running.
+    pub(crate) fn stop_replay(&self) {
+        if let Some(source) = self.state_mut().replay_timer.take() {
+            source.remove();
+        }
+    }
+
+    /// Starts or pauses automatic replay of the game currently in review mode.
+    pub(crate) fn toggle_replay(&self) {
+        if self.state_ref().replay_timer.is_some() {
+            self.stop_replay();
+            self.refresh_controls();
+            return;
+        }
+        let (index, max) = match &self.state_ref().review {
+            Some(review) => (review.index, review.moves.len()),
+            None => return,
+        };
+        if max == 0 {
+            return;
+        }
+        if index >= max {
+            self.navigate_to(0);
+        }
+        let weak = self.downgrade();
+        let source = glib::timeout_add_local(Duration::from_millis(700), move || {
+            let Some(window) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            window.step_replay()
+        });
+        self.state_mut().replay_timer = Some(source);
         self.refresh_controls();
     }
 
-    pub(crate) fn on_move_list_activate(&self, position: usize) {
-        if self.state_ref().review.is_some() {
-            self.navigate_to(position + 1);
+    fn step_replay(&self) -> glib::ControlFlow {
+        let next = {
+            let st = self.state_ref();
+            let Some(review) = &st.review else {
+                return glib::ControlFlow::Break;
+            };
+            if review.index >= review.moves.len() {
+                None
+            } else {
+                Some(review.index + 1)
+            }
+        };
+        let Some(next) = next else {
+            self.state_mut().replay_timer = None;
+            self.refresh_controls();
+            return glib::ControlFlow::Break;
+        };
+        self.navigate_to(next);
+        let finished = {
+            let st = self.state_ref();
+            st.review
+                .as_ref()
+                .map(|review| review.index >= review.moves.len())
+                .unwrap_or(true)
+        };
+        if finished {
+            self.state_mut().replay_timer = None;
+            self.refresh_controls();
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
         }
     }
 
@@ -272,7 +610,7 @@ impl MetageitonionWindow {
         }
     }
 
-    fn navigate_step(&self, delta: i64) {
+    pub(crate) fn navigate_step(&self, delta: i64) {
         let current = {
             let st = self.state_ref();
             if let Some(review) = &st.review {
@@ -287,7 +625,7 @@ impl MetageitonionWindow {
         self.navigate_to(target);
     }
 
-    fn navigate_to_last(&self) {
+    pub(crate) fn navigate_to_last(&self) {
         let max = {
             let st = self.state_ref();
             if let Some(review) = &st.review {
@@ -327,6 +665,25 @@ impl MetageitonionWindow {
     }
 
     pub(crate) fn on_abort_clicked(&self) {
+        if !self.active_game_in_progress() {
+            return;
+        }
+        let weak = self.downgrade();
+        confirm(
+            &self.parent_widget(),
+            "Abort Game",
+            "Abort this game? It will be saved as aborted and can be resumed later from History.",
+            "Abort",
+            true,
+            move || {
+                if let Some(w) = weak.upgrade() {
+                    w.abort_active_game();
+                }
+            },
+        );
+    }
+
+    fn abort_active_game(&self) {
         let Some(human_color) = self
             .state_ref()
             .active
@@ -344,7 +701,6 @@ impl MetageitonionWindow {
             active.session.abort();
             (active.session.game_id, active.session.end_reason.clone())
         };
-        let _ = human_color;
         if let Some(game_id) = game_id {
             self.abort_game_async(game_id, reason);
         }
@@ -388,6 +744,10 @@ impl MetageitonionWindow {
         let Some(sq) = Square::new(file, rank) else {
             return;
         };
+        self.with_active_input(move |window| window.board_click_ready(sq));
+    }
+
+    fn board_click_ready(&self, sq: Square) {
         let Some((human_color, selected_square, selected_hand, pos)) = self.human_turn_live()
         else {
             return;
@@ -421,6 +781,10 @@ impl MetageitonionWindow {
     }
 
     pub(crate) fn on_board_drag(&self, ff: u8, fr: u8, tf: u8, tr: u8) {
+        self.with_active_input(move |window| window.board_drag_ready(ff, fr, tf, tr));
+    }
+
+    fn board_drag_ready(&self, ff: u8, fr: u8, tf: u8, tr: u8) {
         let Some((human_color, _, _, pos)) = self.human_turn_live() else {
             return;
         };
@@ -439,6 +803,10 @@ impl MetageitonionWindow {
     }
 
     pub(crate) fn on_hand_click(&self, kind_idx: i32) {
+        self.with_active_input(move |window| window.hand_click_ready(kind_idx));
+    }
+
+    fn hand_click_ready(&self, kind_idx: i32) {
         let Some((human_color, selected_square, selected_hand, pos)) = self.human_turn_live()
         else {
             return;
@@ -494,8 +862,10 @@ impl MetageitonionWindow {
                 self.apply_human_move(probe);
                 return;
             }
+            let piece_theme = self.state_ref().settings.piece_theme.clone();
+            let kind = piece.kind;
             let weak = self.downgrade();
-            choose_promotion(&self.parent_widget(), move |promote| {
+            choose_promotion(&self.parent_widget(), kind, &piece_theme, move |promote| {
                 if let Some(w) = weak.upgrade() {
                     w.apply_human_move(Move::Normal { from, to, promote });
                 }
@@ -530,11 +900,13 @@ impl MetageitonionWindow {
         };
         match outcome {
             HumanMoveOutcome::Applied => {
+                self.play_move_sound();
                 self.persist_recent_moves();
                 self.refresh_all();
                 self.start_search();
             }
             HumanMoveOutcome::GameEnded { result, reason } => {
+                self.play_move_sound();
                 self.persist_recent_moves();
                 let game_id = self
                     .state_ref()

@@ -231,6 +231,26 @@ pub fn show_engine_manager<F: Fn() + 'static>(
 }
 
 fn probe_and_edit(ctx: Rc<ManagerCtx>, path: PathBuf) {
+    let progress = adw::Dialog::new();
+    progress.set_title("Checking Engine");
+    progress.set_content_width(340);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    content.set_margin_top(24);
+    content.set_margin_bottom(24);
+    content.set_margin_start(24);
+    content.set_margin_end(24);
+    content.set_halign(gtk::Align::Center);
+    let spinner = gtk::Spinner::new();
+    spinner.set_size_request(32, 32);
+    spinner.start();
+    let label = gtk::Label::new(Some("Running the USI handshake…"));
+    label.set_wrap(true);
+    label.set_justify(gtk::Justification::Center);
+    content.append(&spinner);
+    content.append(&label);
+    progress.set_child(Some(&content));
+    progress.present(Some(&ctx.parent_window));
+
     let (tx, rx) = async_channel::bounded(1);
     let probe_path = path.clone();
     std::thread::spawn(move || {
@@ -239,6 +259,7 @@ fn probe_and_edit(ctx: Rc<ManagerCtx>, path: PathBuf) {
     });
     glib::spawn_future_local(async move {
         let result = rx.recv().await;
+        progress.close();
         match result {
             Ok(Ok(probe)) => {
                 let file_stem = path

@@ -1,8 +1,9 @@
-use crate::game::{EndReason, FoulReason, GameResult};
+use crate::game::{EndReason, FoulReason, GameResult, PieceKind};
 use gtk4 as gtk;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 
+use super::piece_draw::piece_glyph;
 use super::text::{foul_reason_text, result_text};
 
 pub fn show_alert(parent: &impl IsA<gtk::Widget>, heading: &str, body: &str) {
@@ -40,15 +41,47 @@ pub fn confirm<F: Fn() + 'static>(
     dialog.present(Some(parent));
 }
 
-pub fn choose_promotion<F: Fn(bool) + 'static>(parent: &impl IsA<gtk::Widget>, on_choice: F) {
+pub fn choose_promotion<F: Fn(bool) + 'static>(
+    parent: &impl IsA<gtk::Widget>,
+    kind: PieceKind,
+    piece_theme: &str,
+    on_choice: F,
+) {
     let dialog = adw::AlertDialog::new(
         Some("Promote?"),
         Some("This move can promote. Choose whether to promote."),
     );
+    let promoted = kind.promote().unwrap_or(kind);
+    let preview = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    preview.set_halign(gtk::Align::Center);
+    preview.set_margin_top(8);
+    preview.set_margin_bottom(8);
+    let option = |glyph: &str, caption: &str| {
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        col.set_halign(gtk::Align::Center);
+        let glyph_label = gtk::Label::new(Some(glyph));
+        glyph_label.add_css_class("title-1");
+        let caption_label = gtk::Label::new(Some(caption));
+        caption_label.add_css_class("caption");
+        caption_label.add_css_class("dim-label");
+        col.append(&glyph_label);
+        col.append(&caption_label);
+        col
+    };
+    preview.append(&option(piece_glyph(kind, piece_theme), "Don't promote"));
+    let arrow = gtk::Label::new(Some("→"));
+    arrow.add_css_class("title-3");
+    arrow.add_css_class("dim-label");
+    arrow.set_valign(gtk::Align::Center);
+    preview.append(&arrow);
+    preview.append(&option(piece_glyph(promoted, piece_theme), "Promote"));
+    dialog.set_extra_child(Some(&preview));
     dialog.add_response("promote", "Promote");
     dialog.add_response("no-promote", "Don't promote");
     dialog.set_response_appearance("promote", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("promote"));
+    // Keep "Don't promote" as the default so pressing Enter does not
+    // accidentally promote a piece.
+    dialog.set_default_response(Some("no-promote"));
     dialog.set_close_response("no-promote");
     dialog.connect_response(None, move |dialog, response| {
         dialog.close();

@@ -1,6 +1,31 @@
 //! UI-layer wording and display helpers (the game layer carries no UI strings).
 
-use crate::game::{EndReason, FoulReason, GameResult};
+use crate::game::{EndReason, FoulReason, GameResult, Move, Position};
+use crate::kifu::kif_notation::move_to_kif;
+
+/// Convert a PV of USI moves (e.g. "7g7f 3c3c") to readable KIF notation,
+/// replaying from `pos`. Falls back to the raw USI text when nothing parses.
+pub fn pv_to_notation(pos: &Position, pv: &[String]) -> String {
+    let mut current = pos.clone();
+    let mut out: Vec<String> = Vec::new();
+    for usi in pv {
+        let Some(mv) = Move::from_usi(usi) else {
+            break;
+        };
+        match current.try_move(mv) {
+            Ok(outcome) => {
+                out.push(move_to_kif(&current, mv));
+                current = outcome.position;
+            }
+            Err(_) => break,
+        }
+    }
+    if out.is_empty() {
+        pv.join(" ")
+    } else {
+        out.join(" ")
+    }
+}
 
 pub fn foul_reason_text(reason: FoulReason) -> &'static str {
     match reason {
@@ -57,5 +82,33 @@ pub fn think_mode_label(mode: crate::engine::ThinkMode) -> &'static str {
         ThinkMode::Movetime => "Time (movetime)",
         ThinkMode::Depth => "Depth (depth)",
         ThinkMode::Nodes => "Nodes (nodes)",
+    }
+}
+
+pub fn strength_level_label(level: crate::engine::StrengthLevel) -> &'static str {
+    use crate::engine::StrengthLevel;
+    match level {
+        StrengthLevel::BeginnerTo10Kyu => "Beginner – 10 kyu",
+        StrengthLevel::Kyu5To9 => "5–9 kyu",
+        StrengthLevel::Kyu1To4 => "1–4 kyu",
+        StrengthLevel::Dan1To3 => "1–3 dan",
+        StrengthLevel::Dan4To6 => "4–6 dan",
+        StrengthLevel::Dan7Plus => "7 dan and up",
+        StrengthLevel::FullPower => "Full power (analysis)",
+    }
+}
+
+pub fn strength_level_help(level: crate::engine::StrengthLevel) -> &'static str {
+    use crate::engine::StrengthLevel;
+    match level {
+        StrengthLevel::BeginnerTo10Kyu => {
+            "Practical lower bound for YaneuraOu; may still be too strong"
+        }
+        StrengthLevel::Kyu5To9 => "Loose moves appear; if slow, use 1 second per move",
+        StrengthLevel::Kyu1To4 => "Middlegame has gaps, but endgame attacks are sharp",
+        StrengthLevel::Dan1To3 => "Node limit balances strength and speed",
+        StrengthLevel::Dan4To6 => "Upper band; raising it slightly jumps in strength",
+        StrengthLevel::Dan7Plus => "About 300 Elo weaker than SkillLevel 20",
+        StrengthLevel::FullPower => "Restore Threads to 6–12 before analysis",
     }
 }

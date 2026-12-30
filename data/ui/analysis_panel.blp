@@ -32,19 +32,36 @@ template $AnalysisPanel : Gtk.Box {
   $EvalGraph eval_graph {
     vexpand: true;
   }
-  Gtk.Label engine_log_title {
+  Gtk.Box {
+    orientation: horizontal;
+    spacing: 12;
     halign: start;
-    label: _("Engine log");
-    styles ["heading"]
+    Gtk.Label {
+      label: _("● Blunder");
+      styles ["caption", "error"]
+    }
+    Gtk.Label {
+      label: _("● Mate");
+      styles ["caption", "warning"]
+    }
+    Gtk.Label {
+      label: _("│ Current");
+      styles ["caption", "success"]
+    }
   }
-  Gtk.ScrolledWindow {
-    min-content-height: 160;
-    vexpand: true;
-    Gtk.TextView engine_log {
-      editable: false;
-      cursor-visible: false;
-      wrap-mode: word_char;
-      monospace: true;
+  Gtk.Expander {
+    expanded: false;
+    label: _("Engine log");
+    margin-top: 6;
+    Gtk.ScrolledWindow {
+      min-content-height: 160;
+      margin-top: 6;
+      Gtk.TextView engine_log {
+        editable: false;
+        cursor-visible: false;
+        wrap-mode: word_char;
+        monospace: true;
+      }
     }
   }
 }

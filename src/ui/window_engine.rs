@@ -63,6 +63,7 @@ impl MetageitonionWindow {
     /// ウィンドウを閉じる前にエンジンを終了させる。
     /// 終了処理（quit 送信・タイムアウト後 kill）は別スレッドで行い、UI をブロックしない。
     pub(crate) fn on_close_request(&self) -> glib::Propagation {
+        self.stop_replay();
         let process = {
             let mut st = self.state_mut();
             if st.closing {
@@ -198,6 +199,9 @@ impl MetageitonionWindow {
             }
             EngineEvent::Info(info) => {
                 self.on_engine_info(info);
+            }
+            EngineEvent::InfoString(text) => {
+                self.append_log(&format!("info string {text}"));
             }
             EngineEvent::BestMove { mv, .. } => {
                 self.on_bestmove(generation, &mv);
@@ -397,10 +401,12 @@ impl MetageitonionWindow {
         };
         match outcome {
             EngineMoveOutcome::Applied => {
+                self.play_move_sound();
                 self.persist_recent_moves();
                 self.refresh_all();
             }
             EngineMoveOutcome::GameEnded { result, reason } => {
+                self.play_move_sound();
                 let (game_id, human_color) = self
                     .state_ref()
                     .active

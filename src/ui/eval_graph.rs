@@ -7,6 +7,7 @@ use gtk::graphene;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{Snapshot, gdk, glib, gsk};
+use libadwaita as adw;
 
 use super::piece_draw::color_from_hex;
 
@@ -121,6 +122,41 @@ mod imp {
                 }
             ));
             obj.add_controller(click);
+            obj.set_cursor_from_name(Some("pointer"));
+
+            let motion = gtk::EventControllerMotion::new();
+            let weak = obj.downgrade();
+            motion.connect_motion(move |_ctrl, x, _y| {
+                let Some(widget) = weak.upgrade() else {
+                    return;
+                };
+                let state = widget.imp().state.borrow();
+                if state.points.is_empty() {
+                    widget.set_tooltip_text(None);
+                    return;
+                }
+                let (left, _top, width, _height) = widget.plot_bounds();
+                let max_ply = state.points.last().map(|p| p.ply).unwrap_or(1).max(1);
+                let ratio = ((x as f32 - left) / width).clamp(0.0, 1.0);
+                let target = (ratio * max_ply as f32).round() as i64;
+                if let Some(point) = state.points.iter().min_by_key(|p| (p.ply - target).abs()) {
+                    let eval = match point.value {
+                        EvalValue::Cp(v) => format!("{:+}", v),
+                        EvalValue::Mate(v) if v > 0 => format!("mate in {v}"),
+                        EvalValue::Mate(v) => format!("mated in {}", -v),
+                    };
+                    widget.set_tooltip_text(Some(&format!("Ply {} · {eval}", point.ply)));
+                }
+            });
+            obj.add_controller(motion);
+
+            let style_manager = adw::StyleManager::default();
+            let weak = obj.downgrade();
+            style_manager.connect_dark_notify(move |_| {
+                if let Some(widget) = weak.upgrade() {
+                    widget.queue_draw();
+                }
+            });
         }
     }
 
@@ -133,7 +169,13 @@ mod imp {
             let obj = self.obj();
             let state = self.state.borrow();
             let (left, top, width, height) = obj.plot_bounds();
-            let bg = color_from_hex("#f6f5f4");
+            let dark = adw::StyleManager::default().is_dark();
+            let bg = color_from_hex(if dark { "#1d1d1d" } else { "#f6f5f4" });
+            let grid_color = color_from_hex(if dark { "#5e5e5e" } else { "#b0aea8" });
+            let line_color = color_from_hex(if dark { "#78aeff" } else { "#1c71d8" });
+            let blunder_color = color_from_hex(if dark { "#ff7b72" } else { "#e01b24" });
+            let mate_color = color_from_hex(if dark { "#ffa348" } else { "#c64600" });
+            let current_color = color_from_hex(if dark { "#57e389" } else { "#26a269" });
             snapshot.append_color(
                 &bg,
                 &graphene::Rect::new(0.0, 0.0, obj.width() as f32, obj.height() as f32),
@@ -144,7 +186,7 @@ mod imp {
             builder.move_to(left, mid_y);
             builder.line_to(left + width, mid_y);
             let grid = builder.to_path();
-            snapshot.append_stroke(&grid, &gsk::Stroke::new(1.0), &color_from_hex("#b0aea8"));
+            snapshot.append_stroke(&grid, &gsk::Stroke::new(1.0), &grid_color);
 
             if state.points.is_empty() {
                 return;
@@ -162,11 +204,7 @@ mod imp {
                 }
             }
             let line_path = line.to_path();
-            snapshot.append_stroke(
-                &line_path,
-                &gsk::Stroke::new(2.2),
-                &color_from_hex("#1c71d8"),
-            );
+            snapshot.append_stroke(&line_path, &gsk::Stroke::new(2.2), &line_color);
 
             for point in &state.points {
                 if state.blunders.contains(&point.ply) {
@@ -175,7 +213,7 @@ mod imp {
                     let builder = gsk::PathBuilder::new();
                     builder.add_circle(&graphene::Point::new(x, y), 5.0);
                     let path = builder.to_path();
-                    snapshot.append_fill(&path, gsk::FillRule::Winding, &color_from_hex("#e01b24"));
+                    snapshot.append_fill(&path, gsk::FillRule::Winding, &blunder_color);
                 }
                 if matches!(point.value, EvalValue::Mate(_)) {
                     let x = x_of(point.ply);
@@ -183,7 +221,7 @@ mod imp {
                     let builder = gsk::PathBuilder::new();
                     builder.add_circle(&graphene::Point::new(x, y), 3.5);
                     let path = builder.to_path();
-                    snapshot.append_fill(&path, gsk::FillRule::Winding, &color_from_hex("#c64600"));
+                    snapshot.append_fill(&path, gsk::FillRule::Winding, &mate_color);
                 }
             }
             if let Some(ply) = state.current_ply {
@@ -192,7 +230,7 @@ mod imp {
                 builder.move_to(x, top);
                 builder.line_to(x, top + height);
                 let marker = builder.to_path();
-                snapshot.append_stroke(&marker, &gsk::Stroke::new(1.5), &color_from_hex("#26a269"));
+                snapshot.append_stroke(&marker, &gsk::Stroke::new(1.5), &current_color);
             }
         }
     }

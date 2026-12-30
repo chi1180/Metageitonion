@@ -5,6 +5,11 @@
   <summary>Play shogi against USI engines on GNOME</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
+  <developer id="github.chi1180">
+    <name>chi1180</name>
+  </developer>
+  <url type="homepage">https://github.com/chi1180/Metageitonion</url>
+  <url type="bugtracker">https://github.com/chi1180/Metageitonion/issues</url>
   <description>
     <p>
       Metageitonion is a native GNOME shogi application that launches USI
@@ -28,9 +33,14 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.1.0" date="2026-12-26">
+    <release version="0.1.0" date="2026-12-30">
       <description>
         <p>Initial release.</p>
+        <ul>
+          <li>Human vs. USI engine games with configurable search settings</li>
+          <li>Kifu import/export and searchable game history</li>
+          <li>Post-game evaluation graph and analysis panel</li>
+        </ul>
       </description>
     </release>
   </releases>

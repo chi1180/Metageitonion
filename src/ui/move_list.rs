@@ -104,7 +104,16 @@ impl MoveListView {
 
     pub fn select(&self, index: Option<usize>) {
         match index {
-            Some(i) => self.selection.set_selected(i as u32),
+            Some(i) => {
+                let last = self.selection.n_items().saturating_sub(1);
+                self.selection.set_selected(i as u32);
+                if i as u32 == last && last > 0 {
+                    // Keep the newest move visible during a live game; manual
+                    // navigation to older moves does not force-scroll.
+                    self.view
+                        .scroll_to(i as u32, gtk::ListScrollFlags::SELECT, None);
+                }
+            }
             None => self.selection.set_selected(gtk::INVALID_LIST_POSITION),
         }
     }

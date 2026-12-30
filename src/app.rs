@@ -55,6 +55,7 @@ pub fn run() -> anyhow::Result<()> {
         .application_id("io.github.chihiro.Metageitonion")
         .flags(gio::ApplicationFlags::empty())
         .build();
+    crate::ui::shortcuts::install_accels(&app);
 
     app.connect_activate(|app| {
         if let Some(window) = app.active_window() {

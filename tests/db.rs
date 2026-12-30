@@ -2,7 +2,8 @@ use metageitonion::db::engine_repo::{
     EngineProfile, delete_engine, get_engine, insert_engine, list_engines, update_engine,
 };
 use metageitonion::db::game_repo::{
-    MoveRecord, NewGame, abort_game, append_move, create_game, finish_game, list_games, load_game,
+    MoveRecord, NewGame, abort_game, append_move, create_game, delete_game, finish_game,
+    list_games, load_game, truncate_moves,
 };
 use metageitonion::db::schema::open_in_memory;
 use metageitonion::db::settings_repo::{AppSettings, all_settings, get_setting, set_setting};
@@ -101,23 +102,77 @@ fn game_save_load_finish_and_abort() {
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].id, game_id);
     assert_eq!(list_games(&conn, None).unwrap().len(), 2);
+
+    delete_game(&conn, game_id).unwrap();
+    assert!(load_game(&conn, game_id).unwrap().is_none());
+    let move_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM moves WHERE game_id=?1",
+            [game_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(move_count, 0);
+    assert_eq!(list_games(&conn, None).unwrap().len(), 1);
 }
 
 #[test]
 fn settings_roundtrip_and_defaults() {
     let conn = open_in_memory().unwrap();
-    assert_eq!(get_setting(&conn, "flip_board").unwrap(), None);
-    set_setting(&conn, "flip_board", "true").unwrap();
+    assert_eq!(get_setting(&conn, "board_theme").unwrap(), None);
     set_setting(&conn, "board_theme", "dark").unwrap();
-    assert_eq!(
-        get_setting(&conn, "flip_board").unwrap().as_deref(),
-        Some("true")
-    );
+    set_setting(&conn, "human_side", "white").unwrap();
+    set_setting(&conn, "selected_engine_id", "7").unwrap();
+    set_setting(&conn, "game_left_panel", "false").unwrap();
+    set_setting(&conn, "history_right_panel", "false").unwrap();
     let map = all_settings(&conn).unwrap();
     let settings = AppSettings::from_map(&map);
-    assert!(settings.flip_board);
     assert_eq!(settings.board_theme, "dark");
     assert!(settings.highlight_last_move);
+    assert_eq!(settings.human_side, Color::White);
+    assert_eq!(settings.selected_engine_id, Some(7));
+    assert!(!settings.game_left_panel);
+    assert!(!settings.history_right_panel);
+    let pairs: std::collections::BTreeMap<_, _> = settings.pairs().into_iter().collect();
+    assert_eq!(
+        pairs.get("selected_engine_id").map(String::as_str),
+        Some("7")
+    );
+    assert!(!pairs.contains_key("flip_board"));
+}
+
+#[test]
+fn game_truncate_moves_removes_tail() {
+    let conn = open_in_memory().unwrap();
+    let game_id = create_game(
+        &conn,
+        &NewGame {
+            engine_id: None,
+            human_side: Color::Black,
+            start_sfen: metageitonion::game::START_SFEN.into(),
+            handicap: None,
+        },
+    )
+    .unwrap();
+    for (ply, usi) in [(1, "7g7f"), (2, "3c3d"), (3, "2g2f")] {
+        append_move(
+            &conn,
+            game_id,
+            &MoveRecord {
+                ply,
+                usi_move: usi.into(),
+                eval_cp: None,
+                eval_mate: None,
+                depth: None,
+                pv: None,
+            },
+        )
+        .unwrap();
+    }
+    truncate_moves(&conn, game_id, 1).unwrap();
+    let detail = load_game(&conn, game_id).unwrap().unwrap();
+    assert_eq!(detail.moves.len(), 1);
+    assert_eq!(detail.moves[0].usi_move, "7g7f");
 }
 
 #[test]

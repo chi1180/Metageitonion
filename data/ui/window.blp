@@ -3,149 +3,451 @@ using Adw 1;
 
 template $MetageitonionWindow : Adw.ApplicationWindow {
   title: _("Metageitonion");
-  default-width: 1180;
-  default-height: 820;
+  default-width: 1700;
+  default-height: 900;
 
-  content: Adw.NavigationSplitView {
-    sidebar: Adw.NavigationPage {
-      title: _("Moves & Analysis");
-      child: Adw.ToolbarView {
-        [top]
-        Adw.HeaderBar {
-          Gtk.StackSwitcher {
-            stack: sidebar_stack;
-          }
+  content: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      [start]
+      Gtk.Box {
+        spacing: 4;
+        Gtk.ToggleButton left_panel_button {
+          icon-name: "sidebar-show-symbolic";
+          tooltip-text: _("Toggle left panel");
+          active: true;
         }
-        content: Gtk.Stack sidebar_stack {
-          Gtk.StackPage {
-            name: "moves";
-            title: _("Moves");
-            child: Gtk.ScrolledWindow {
+        Gtk.MenuButton {
+          icon-name: "open-menu-symbolic";
+          menu-model: main_menu;
+          tooltip-text: _("Main menu");
+        }
+        Gtk.Button preview_home_button {
+          icon-name: "go-home-symbolic";
+          tooltip-text: _("Back to history");
+          visible: false;
+        }
+        Gtk.Button first_button {
+          icon-name: "go-first-symbolic";
+          tooltip-text: _("First position");
+        }
+        Gtk.Button prev_button {
+          icon-name: "go-previous-symbolic";
+          tooltip-text: _("Previous move");
+        }
+        Gtk.Button replay_button {
+          icon-name: "media-playback-start-symbolic";
+          tooltip-text: _("Replay moves");
+          visible: false;
+        }
+        Gtk.Label nav_label {
+          margin-start: 4;
+          margin-end: 4;
+          width-chars: 8;
+        }
+        Gtk.Button next_button {
+          icon-name: "go-next-symbolic";
+          tooltip-text: _("Next move");
+        }
+        Gtk.Button last_button {
+          icon-name: "go-last-symbolic";
+          tooltip-text: _("Last position");
+        }
+      }
+      title-widget: Adw.ViewSwitcher {
+        stack: main_stack;
+        policy: wide;
+      };
+      [end]
+      Gtk.Box {
+        spacing: 6;
+        Gtk.ToggleButton right_panel_button {
+          icon-name: "sidebar-show-right-symbolic";
+          tooltip-text: _("Toggle right panel");
+          active: true;
+        }
+        Gtk.Button new_game_button {
+          icon-name: "list-add-symbolic";
+          tooltip-text: _("New game");
+        }
+      }
+    }
+    content: Adw.OverlaySplitView left_sidebar {
+      sidebar-position: start;
+      min-sidebar-width: 476;
+      max-sidebar-width: 510;
+      sidebar-width-fraction: 0.3;
+      pin-sidebar: true;
+      show-sidebar: true;
+      hexpand: true;
+      vexpand: true;
+      sidebar: Gtk.Stack side_left_stack {
+        hexpand: true;
+        vexpand: true;
+        Gtk.StackPage {
+          name: "game";
+          child: Gtk.Box game_left_panel {
+            orientation: vertical;
+            hexpand: true;
+            vexpand: true;
+            Gtk.StackSwitcher {
+              stack: left_stack;
+              halign: center;
+              margin-top: 10;
+              margin-bottom: 6;
+            }
+            Gtk.Stack left_stack {
+              hexpand: true;
               vexpand: true;
-              child: Gtk.ListView move_list_view {
-                single-click-activate: true;
-              };
+              Gtk.StackPage {
+                name: "kifu";
+                title: _("Kifu");
+                child: Gtk.ScrolledWindow {
+                  hexpand: true;
+                  vexpand: true;
+                  hscrollbar-policy: never;
+                  child: Gtk.ListView move_list_view {
+                    single-click-activate: true;
+                  };
+                };
+              }
+              Gtk.StackPage {
+                name: "config";
+                title: _("Config");
+                child: Adw.PreferencesPage config_page {
+                  hexpand: true;
+                  vexpand: true;
+                };
+              }
+            }
+          };
+        }
+        Gtk.StackPage {
+          name: "history";
+          child: Gtk.Box history_left_panel {
+            orientation: vertical;
+            hexpand: true;
+            vexpand: true;
+            Gtk.ScrolledWindow {
+              hexpand: true;
+              vexpand: true;
+              hscrollbar-policy: never;
+              Gtk.Box {
+                orientation: vertical;
+                spacing: 14;
+                margin-top: 12;
+                margin-bottom: 12;
+                margin-start: 12;
+                margin-end: 12;
+                Gtk.Box {
+                  orientation: vertical;
+                  spacing: 8;
+                  styles ["card"]
+                  margin-top: 4;
+                  margin-bottom: 4;
+                  margin-start: 4;
+                  margin-end: 4;
+                  Gtk.Label {
+                    label: _("Streak calendar");
+                    halign: start;
+                    margin-top: 10;
+                    margin-start: 10;
+                    styles ["heading"]
+                  }
+                  Gtk.DrawingArea history_calendar {
+                    hexpand: true;
+                    height-request: 120;
+                    margin-bottom: 4;
+                    margin-start: 6;
+                    margin-end: 6;
+                  }
+                  Gtk.Label history_calendar_hint_label {
+                    label: _("Click a day to filter games");
+                    halign: start;
+                    margin-bottom: 10;
+                    margin-start: 10;
+                    margin-end: 10;
+                    styles ["caption", "dim-label"]
+                  }
+                }
+                Gtk.Box {
+                  orientation: vertical;
+                  spacing: 8;
+                  styles ["card"]
+                  margin-top: 4;
+                  margin-bottom: 4;
+                  margin-start: 4;
+                  margin-end: 4;
+                  Gtk.Label {
+                    label: _("Win rate and summary");
+                    halign: start;
+                    margin-top: 10;
+                    margin-start: 10;
+                    styles ["heading"]
+                  }
+                  Gtk.Box {
+                    orientation: horizontal;
+                    spacing: 8;
+                    homogeneous: true;
+                    margin-start: 10;
+                    margin-end: 10;
+                    Gtk.Box {
+                      orientation: vertical;
+                      spacing: 2;
+                      halign: center;
+                      styles ["stat-tile", "stat-win"]
+                      Gtk.Label history_wins_value {
+                        label: _("0");
+                        halign: center;
+                        styles ["title-3", "stat-win-text"]
+                      }
+                      Gtk.Label {
+                        label: _("Wins");
+                        halign: center;
+                        styles ["caption", "dim-label"]
+                      }
+                    }
+                    Gtk.Box {
+                      orientation: vertical;
+                      spacing: 2;
+                      halign: center;
+                      styles ["stat-tile", "stat-lose"]
+                      Gtk.Label history_losses_value {
+                        label: _("0");
+                        halign: center;
+                        styles ["title-3", "stat-lose-text"]
+                      }
+                      Gtk.Label {
+                        label: _("Losses");
+                        halign: center;
+                        styles ["caption", "dim-label"]
+                      }
+                    }
+                    Gtk.Box {
+                      orientation: vertical;
+                      spacing: 2;
+                      halign: center;
+                      styles ["stat-tile", "stat-draw"]
+                      Gtk.Label history_draws_value {
+                        label: _("0");
+                        halign: center;
+                        styles ["title-3", "stat-draw-text"]
+                      }
+                      Gtk.Label {
+                        label: _("Draws");
+                        halign: center;
+                        styles ["caption", "dim-label"]
+                      }
+                    }
+                    Gtk.Box {
+                      orientation: vertical;
+                      spacing: 2;
+                      halign: center;
+                      styles ["stat-tile", "stat-rate"]
+                      Gtk.Label history_win_rate_value {
+                        label: _("—");
+                        halign: center;
+                        styles ["title-3", "stat-rate-text"]
+                      }
+                      Gtk.Label {
+                        label: _("Win rate");
+                        halign: center;
+                        styles ["caption", "dim-label"]
+                      }
+                    }
+                  }
+                  Gtk.Label history_summary_label {
+                    wrap: true;
+                    xalign: 0;
+                    halign: start;
+                    justify: left;
+                    margin-top: 10;
+                    margin-bottom: 10;
+                    margin-start: 10;
+                    margin-end: 10;
+                    styles ["caption", "dim-label"]
+                  }
+                }
+              }
+            }
+          };
+        }
+      };
+      content: Adw.OverlaySplitView right_sidebar {
+        sidebar-position: end;
+        min-sidebar-width: 510;
+        max-sidebar-width: 544;
+        sidebar-width-fraction: 0.32;
+        pin-sidebar: true;
+        show-sidebar: true;
+        hexpand: true;
+        vexpand: true;
+        sidebar: Gtk.Stack side_right_stack {
+          hexpand: true;
+          vexpand: true;
+          Gtk.StackPage {
+            name: "game";
+            child: Gtk.Box game_right_panel {
+              orientation: vertical;
+              hexpand: true;
+              vexpand: true;
+              Gtk.ScrolledWindow analysis_scroll {
+                hexpand: true;
+                vexpand: true;
+                hscrollbar-policy: never;
+                child: $AnalysisPanel analysis_panel {};
+              }
+              Gtk.Box {
+                orientation: vertical;
+                spacing: 8;
+                margin-top: 8;
+                margin-bottom: 10;
+                margin-start: 12;
+                margin-end: 12;
+                Gtk.Button takeback_button {
+                  label: _("Takeback");
+                  tooltip-text: _("Undo your last move and retry");
+                }
+                Gtk.Button resign_button {
+                  label: _("Resign");
+                  styles ["destructive-action"]
+                }
+                Gtk.Button abort_button {
+                  label: _("Abort");
+                }
+                Gtk.Box {
+                  orientation: horizontal;
+                  spacing: 6;
+                  halign: center;
+                  Gtk.Spinner thinking_spinner {
+                    visible: false;
+                    valign: center;
+                    width-request: 16;
+                    height-request: 16;
+                  }
+                  Gtk.Label status_label {
+                    wrap: true;
+                    justify: center;
+                    max-width-chars: 26;
+                  }
+                }
+                Gtk.Label result_label {
+                  wrap: true;
+                  justify: center;
+                  max-width-chars: 26;
+                  styles ["heading"]
+                }
+              }
             };
           }
           Gtk.StackPage {
-            name: "analysis";
-            title: _("Analysis");
-            child: $AnalysisPanel analysis_panel {};
-          }
-        };
-      };
-    };
-    content: Adw.NavigationPage {
-      title: _("Game");
-      child: Adw.ToolbarView {
-        [top]
-        Adw.HeaderBar {
-          [start]
-          Gtk.MenuButton {
-            icon-name: "open-menu-symbolic";
-            menu-model: main_menu;
-            tooltip-text: _("Main menu");
-          }
-          [end]
-          Gtk.Box {
-            spacing: 6;
-            Gtk.ToggleButton flip_button {
-              icon-name: "object-flip-horizontal-symbolic";
-              tooltip-text: _("Flip board");
-            }
-            Gtk.Button new_game_button {
-              icon-name: "list-add-symbolic";
-              tooltip-text: _("New game");
-            }
-          }
-        }
-        content: Gtk.Box {
-          orientation: vertical;
-          spacing: 6;
-          margin-top: 6;
-          margin-bottom: 6;
-          margin-start: 10;
-          margin-end: 10;
-          hexpand: true;
-          vexpand: true;
-          Gtk.Box {
-            orientation: horizontal;
-            spacing: 14;
-            hexpand: true;
-            vexpand: true;
-            Gtk.Box {
+            name: "history";
+            child: Gtk.Box history_right_panel {
               orientation: vertical;
-              spacing: 6;
               hexpand: true;
               vexpand: true;
-              $HandWidget white_hand {
-                hexpand: true;
-              }
-              $BoardWidget board {
+              Gtk.ScrolledWindow {
                 hexpand: true;
                 vexpand: true;
+                hscrollbar-policy: never;
+                Gtk.Box {
+                  orientation: vertical;
+                  spacing: 8;
+                  margin-top: 14;
+                  margin-start: 14;
+                  margin-end: 14;
+                  Gtk.Label {
+                    label: _("Game details");
+                    halign: start;
+                    styles ["heading"]
+                  }
+                  Gtk.Box history_detail_box {
+                    orientation: vertical;
+                    spacing: 12;
+                  }
+                }
               }
-              $HandWidget black_hand {
+              Gtk.Box {
+                margin-top: 8;
+                margin-bottom: 12;
+                margin-start: 12;
+                margin-end: 12;
+                Gtk.Button history_see_more_button {
+                  label: _("See more");
+                  sensitive: false;
+                }
+              }
+            };
+          }
+        };
+        content: Adw.ViewStack main_stack {
+          hexpand: true;
+          vexpand: true;
+          Adw.ViewStackPage {
+            name: "game";
+            title: _("Game");
+            icon-name: "applications-games-symbolic";
+            child: Adw.Clamp center_host {
+              maximum-size: 600;
+              tightening-threshold: 600;
+              hexpand: true;
+              vexpand: true;
+              Gtk.Box board_column {
+                orientation: vertical;
+                spacing: 6;
+                margin-top: 8;
+                margin-bottom: 8;
+                margin-start: 8;
+                margin-end: 8;
                 hexpand: true;
+                vexpand: true;
+                $HandWidget white_hand {
+                  hexpand: true;
+                }
+                $BoardWidget board {
+                  hexpand: true;
+                  vexpand: true;
+                }
+                $HandWidget black_hand {
+                  hexpand: true;
+                }
               }
-            }
-            Gtk.Box {
+            };
+          }
+          Adw.ViewStackPage {
+            name: "history";
+            title: _("History");
+            icon-name: "document-open-recent-symbolic";
+            child: Gtk.Box history_center_host {
               orientation: vertical;
               spacing: 8;
-              valign: center;
-              width-request: 170;
-              Gtk.Button resign_button {
-                label: _("Resign");
-                styles ["destructive-action"]
+              hexpand: true;
+              vexpand: true;
+              Gtk.Box {
+                orientation: horizontal;
+                spacing: 8;
+                margin-top: 10;
+                margin-start: 12;
+                margin-end: 12;
+                Gtk.SearchEntry history_search_entry {
+                  hexpand: true;
+                  placeholder-text: _("Search: engine: result:win side:black moves:>30 date:2026-12");
+                  tooltip-text: _("Use qualifiers such as engine:, result:, side:, status:, moves:, date:. Example: engine:yaneurao result:win moves:>30");
+                }
+                Gtk.DropDown history_sort_dropdown {}
               }
-              Gtk.Button abort_button {
-                label: _("Abort");
+              Gtk.ScrolledWindow {
+                hexpand: true;
+                vexpand: true;
+                hscrollbar-policy: never;
+                Gtk.ListView history_list_view {}
               }
-              Gtk.Label status_label {
-                wrap: true;
-                justify: center;
-                max-width-chars: 24;
-              }
-              Gtk.Label result_label {
-                wrap: true;
-                justify: center;
-                max-width-chars: 24;
-                styles ["heading"]
-              }
-            }
-          }
-          Gtk.Box {
-            orientation: horizontal;
-            spacing: 4;
-            halign: center;
-            margin-top: 2;
-            Gtk.Button first_button {
-              icon-name: "go-first-symbolic";
-              tooltip-text: _("First position");
-            }
-            Gtk.Button prev_button {
-              icon-name: "go-previous-symbolic";
-              tooltip-text: _("Previous move");
-            }
-            Gtk.Label nav_label {
-              margin-start: 8;
-              margin-end: 8;
-              width-chars: 12;
-            }
-            Gtk.Button next_button {
-              icon-name: "go-next-symbolic";
-              tooltip-text: _("Next move");
-            }
-            Gtk.Button last_button {
-              icon-name: "go-last-symbolic";
-              tooltip-text: _("Last position");
-            }
+            };
           }
         };
       };
     };
   };
-
 }
 
 menu main_menu {
@@ -165,7 +467,7 @@ menu main_menu {
   }
   section {
     item {
-      label: _("Game History");
+      label: _("History");
       action: "win.show-history";
     }
     item {
@@ -175,6 +477,10 @@ menu main_menu {
     item {
       label: _("Preferences");
       action: "win.preferences";
+    }
+    item {
+      label: _("Keyboard Shortcuts");
+      action: "win.show-shortcuts";
     }
   }
 }

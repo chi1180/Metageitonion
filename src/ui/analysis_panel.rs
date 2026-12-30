@@ -80,13 +80,18 @@ impl AnalysisPanel {
         imp.pv_label.set_label(pv);
     }
 
-    pub fn show_search_info(&self, info: Option<&SearchInfo>, side_to_move: Color) {
+    pub fn show_search_info(
+        &self,
+        info: Option<&SearchInfo>,
+        side_to_move: Color,
+        pv_text: Option<&str>,
+    ) {
         let Some(info) = info else {
             self.set_summary("Eval: —", "Depth: —", "NPS: —", "PV: —");
             return;
         };
         let eval = match info.score.map(|s| s.normalize_for_black(side_to_move)) {
-            Some(Score::Cp(v)) => format!("Eval: {:+}", v),
+            Some(Score::Cp(v)) => format!("Eval: {}", format_cp(v)),
             Some(Score::Mate(v)) if v > 0 => format!("Eval: mate in {v}"),
             Some(Score::Mate(v)) => format!("Eval: mated in {}", -v),
             None => "Eval: —".to_string(),
@@ -97,23 +102,22 @@ impl AnalysisPanel {
             .unwrap_or_else(|| "Depth: —".to_string());
         let nps = info
             .nps
-            .map(|n| format!("NPS: {n}"))
+            .map(|n| format!("NPS: {}", format_grouped(n)))
             .unwrap_or_else(|| "NPS: —".to_string());
-        let pv = if info.pv.is_empty() {
-            "PV: —".to_string()
-        } else {
-            format!("PV: {}", info.pv.join(" "))
+        let pv = match pv_text {
+            Some(text) if !text.is_empty() => format!("PV: {text}"),
+            _ => "PV: —".to_string(),
         };
         self.set_summary(&eval, &depth, &nps, &pv);
     }
 
-    pub fn show_move_record(&self, record: Option<&MoveRecord>, ply: Option<i64>) {
+    pub fn show_move_record(&self, record: Option<&MoveRecord>, pv_text: Option<&str>) {
         let Some(record) = record else {
             self.set_summary("Eval: —", "Depth: —", "NPS: —", "PV: —");
             return;
         };
         let eval = if let Some(cp) = record.eval_cp {
-            format!("Eval: {:+}", cp)
+            format!("Eval: {}", format_cp(cp))
         } else if let Some(mate) = record.eval_mate {
             if mate > 0 {
                 format!("Eval: mate in {mate}")
@@ -127,13 +131,10 @@ impl AnalysisPanel {
             .depth
             .map(|d| format!("Depth: {d}"))
             .unwrap_or_else(|| "Depth: —".to_string());
-        let pv = record
-            .pv
-            .as_deref()
-            .filter(|p| !p.is_empty())
-            .map(|p| format!("PV: {p}"))
-            .unwrap_or_else(|| "PV: —".to_string());
-        let _ = ply;
+        let pv = match pv_text {
+            Some(text) if !text.is_empty() => format!("PV: {text}"),
+            _ => "PV: —".to_string(),
+        };
         self.set_summary(&eval, &depth, "NPS: —", &pv);
     }
 
@@ -145,14 +146,45 @@ impl AnalysisPanel {
 
     pub fn append_log(&self, line: &str) {
         let buffer = self.imp().engine_log.buffer();
-        if buffer.line_count() > 400 {
-            buffer.set_text("");
+        if buffer.line_count() > 600 {
+            // Trim the oldest 200 lines instead of wiping the whole buffer.
+            let mut start = buffer.start_iter();
+            let mut end = buffer.start_iter();
+            end.forward_lines(200);
+            buffer.delete(&mut start, &mut end);
         }
         let mut end = buffer.end_iter();
         buffer.insert(&mut end, &format!("{line}\n"));
+        let end = buffer.end_iter();
+        buffer.place_cursor(&end);
+        let mark = buffer.get_insert();
+        self.imp()
+            .engine_log
+            .scroll_to_mark(&mark, 0.0, true, 0.0, 0.0);
     }
 
     pub fn clear_log(&self) {
         self.imp().engine_log.buffer().set_text("");
+    }
+}
+
+fn format_grouped(value: u64) -> String {
+    let digits = value.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn format_cp(value: i32) -> String {
+    let magnitude = format_grouped(value.unsigned_abs() as u64);
+    if value >= 0 {
+        format!("+{magnitude}")
+    } else {
+        format!("-{magnitude}")
     }
 }

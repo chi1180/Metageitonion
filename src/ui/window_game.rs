@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use crate::db::engine_repo::get_engine;
 use crate::db::game_repo::{
-    NewGame, abort_game, append_move, create_game, finish_game, reopen_game,
+    NewGame, abort_game, append_move, create_game, finish_game, reopen_game, truncate_moves,
 };
 use crate::db::{DbError, EngineProfile, GameDetail, MoveRecord};
 use crate::engine::ThinkConfig;
 use crate::game::{Color, Move, Position, START_SFEN};
 use crate::game::{EndReason, GameResult};
 use crate::kifu::KifuRecord;
-use crate::session::GameSession;
+use crate::session::{GameSession, SessionPhase};
 use glib::prelude::*;
 use gtk::glib;
 
@@ -118,7 +118,46 @@ impl MetageitonionWindow {
                         window.abort_game_async(id, Some(EndReason::Aborted));
                         return;
                     }
-                    window.start_engine(profile);
+                    // The first move can be played before the DB row is created.
+                    // Save any moves already made and start/stop according to the phase.
+                    let snapshot = {
+                        let st = window.state_ref();
+                        st.active.as_ref().map(|active| {
+                            (
+                                active.session.moves.clone(),
+                                active.session.phase,
+                                active.session.result,
+                                active.session.end_reason.clone(),
+                            )
+                        })
+                    };
+                    let Some((moves, phase, result, end_reason)) = snapshot else {
+                        return;
+                    };
+                    if !moves.is_empty() {
+                        let rx = db.call(move |conn| {
+                            for record in &moves {
+                                append_move(conn, id, record)?;
+                            }
+                            Ok::<(), DbError>(())
+                        });
+                        let _ = rx.recv().await;
+                    }
+                    match phase {
+                        SessionPhase::HumanTurn | SessionPhase::EngineTurn => {
+                            if window.state_ref().session_token == token {
+                                window.start_engine(profile);
+                            }
+                        }
+                        SessionPhase::Finished => {
+                            if let (Some(result), Some(reason)) = (result, end_reason) {
+                                window.finish_game_async(id, result, reason);
+                            }
+                        }
+                        SessionPhase::Aborted => {
+                            window.abort_game_async(id, end_reason.or(Some(EndReason::Aborted)));
+                        }
+                    }
                 }
                 Err(err) => {
                     if window.state_ref().session_token == token {
@@ -135,7 +174,37 @@ impl MetageitonionWindow {
         });
     }
 
+    pub(crate) fn new_game_with_current_config(&self) {
+        let Some(profile) = self.selected_profile() else {
+            show_alert(
+                &self.parent_widget(),
+                "No engine registered",
+                "To start a game, register a USI engine from \"Engine Manager\" in the menu.",
+            );
+            return;
+        };
+        let side = self.state_ref().settings.human_side;
+        let think = profile.think;
+        self.start_new_game(profile, side, think);
+    }
+
+    pub(crate) fn ensure_active_game_for_input(&self) -> bool {
+        let (has_review, has_active) = {
+            let st = self.state_ref();
+            (st.review.is_some(), st.active.is_some())
+        };
+        if has_review {
+            return false;
+        }
+        if has_active {
+            return true;
+        }
+        self.new_game_with_current_config();
+        self.state_ref().active.is_some()
+    }
+
     pub(crate) fn stop_active_game_abort_db(&self) {
+        self.stop_replay();
         let active = self.state_mut().active.take();
         if let Some(active) = active
             && active.session.is_active()
@@ -174,6 +243,7 @@ impl MetageitonionWindow {
             positions,
             index: moves.len(),
             moves,
+            human_color: summary.human_side,
             result: summary.result,
             end_reason: summary.result_reason.clone(),
             title: format!("{date} / {engine}"),
@@ -207,11 +277,13 @@ impl MetageitonionWindow {
                 return;
             }
         };
+        let human_color = self.state_ref().settings.human_side;
         let review = ReviewState {
             start_sfen: record.start_sfen,
             positions,
             index: moves.len(),
             moves,
+            human_color,
             result: None,
             end_reason: None,
             title: "Loaded kifu".to_string(),
@@ -345,15 +417,80 @@ impl MetageitonionWindow {
         }) else {
             return;
         };
+        // Enqueue immediately so pending moves are written before any later
+        // takeback truncation that the player triggers.
+        let rx = db.call(move |conn| {
+            for record in &records {
+                append_move(conn, game_id, record)?;
+            }
+            Ok::<(), DbError>(())
+        });
         glib::spawn_future_local(async move {
-            let rx = db.call(move |conn| {
-                for record in &records {
-                    append_move(conn, game_id, record)?;
-                }
-                Ok::<(), DbError>(())
-            });
             if let Ok(Err(err)) = rx.recv().await {
                 tracing::error!("Failed to save moves: {err}");
+            }
+        });
+    }
+
+    /// Rewind the active game to an earlier position so the player can retry
+    /// from there. Any moves after `target_index` are removed from memory and
+    /// the database, and the engine is restarted for the new line.
+    pub(crate) fn rewind_active_to(&self, target_index: usize) -> bool {
+        let (profile, game_id) = {
+            let mut st = self.state_mut();
+            if st.review.is_some() {
+                return false;
+            }
+            let Some(active) = st.active.as_mut() else {
+                return false;
+            };
+            if !active.session.is_active()
+                || target_index + 1 >= active.positions.len()
+                || target_index > active.session.moves.len()
+            {
+                return false;
+            }
+            let position = active.positions[target_index].clone();
+            let phase = if position.side_to_move() == active.session.human_color {
+                SessionPhase::HumanTurn
+            } else {
+                SessionPhase::EngineTurn
+            };
+            active.session.position = position;
+            active.session.moves.truncate(target_index);
+            active.session.last_move = active
+                .session
+                .moves
+                .last()
+                .and_then(|record| Move::from_usi(&record.usi_move));
+            active.session.phase = phase;
+            active.session.result = None;
+            active.session.end_reason = None;
+            active.positions.truncate(target_index + 1);
+            active.view_index = target_index;
+            active.selected_square = None;
+            active.selected_hand = None;
+            (active.profile.clone(), active.session.game_id)
+        };
+        self.stop_engine();
+        if let Some(game_id) = game_id {
+            self.truncate_moves_async(game_id, target_index as i64);
+        }
+        self.refresh_all();
+        self.start_engine(profile);
+        true
+    }
+
+    pub(crate) fn truncate_moves_async(&self, game_id: i64, keep_plies: i64) {
+        let Some(db) = self.state_ref().db() else {
+            return;
+        };
+        // Enqueue the delete before returning so any move played afterwards is
+        // appended after the truncation on the DB worker thread.
+        let rx = db.call(move |conn| truncate_moves(conn, game_id, keep_plies));
+        glib::spawn_future_local(async move {
+            if let Ok(Err(err)) = rx.recv().await {
+                tracing::error!("Failed to truncate saved moves: {err}");
             }
         });
     }

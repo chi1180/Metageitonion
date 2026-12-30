@@ -43,6 +43,7 @@ pub enum EngineEvent {
     IdAuthor(String),
     OptionDef(UsiOption),
     Info(SearchInfo),
+    InfoString(String),
     BestMove {
         mv: String,
         ponder: Option<String>,
@@ -75,6 +76,10 @@ pub fn parse_line(line: &str) -> Option<EngineEvent> {
         return UsiOption::parse_line(line).map(EngineEvent::OptionDef);
     }
     if let Some(rest) = line.strip_prefix("info") {
+        let rest = rest.trim_start();
+        if let Some(text) = rest.strip_prefix("string ") {
+            return Some(EngineEvent::InfoString(text.to_string()));
+        }
         return parse_info(rest).map(EngineEvent::Info);
     }
     if let Some(rest) = line.strip_prefix("bestmove") {

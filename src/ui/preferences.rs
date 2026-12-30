@@ -29,17 +29,11 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
 
     let board_group = adw::PreferencesGroup::new();
     board_group.set_title("Board");
-    let flip_row = switch_row(
-        "Flip board",
-        "Orientation of the board at startup and during games",
-        initial.flip_board,
-    );
     let highlight_row = switch_row(
         "Highlight last move",
         "Highlight the origin and destination of the last move",
         initial.highlight_last_move,
     );
-    board_group.add(&flip_row);
     board_group.add(&highlight_row);
     let board_theme_row = combo_row(
         "Board theme",
@@ -60,6 +54,16 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
     );
     board_group.add(&piece_theme_row);
     page.add(&board_group);
+
+    let sound_group = adw::PreferencesGroup::new();
+    sound_group.set_title("Sound");
+    let move_sound_row = switch_row(
+        "Play move sounds",
+        "Play a sound when a piece is moved",
+        initial.move_sound,
+    );
+    sound_group.add(&move_sound_row);
+    page.add(&sound_group);
 
     let analysis_group = adw::PreferencesGroup::new();
     analysis_group.set_title("Analysis");
@@ -102,17 +106,6 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
     think_group.add(&value_row);
     page.add(&think_group);
 
-    let close_group = adw::PreferencesGroup::new();
-    let close_row = adw::ActionRow::new();
-    close_row.set_title("Close");
-    close_row.set_activatable(true);
-    let dialog_for_close = dialog.clone();
-    close_row.connect_activated(move |_| {
-        dialog_for_close.close();
-    });
-    close_group.add(&close_row);
-    page.add(&close_group);
-
     dialog.add(&page);
 
     let emit = {
@@ -121,14 +114,6 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
         move || on_change(settings.borrow().clone())
     };
 
-    {
-        let settings = Rc::clone(&settings);
-        let emit = emit.clone();
-        flip_row.connect_active_notify(move |row| {
-            settings.borrow_mut().flip_board = row.is_active();
-            emit();
-        });
-    }
     {
         let settings = Rc::clone(&settings);
         let emit = emit.clone();
@@ -150,6 +135,14 @@ pub fn show_preferences<F: Fn(AppSettings) + 'static>(
         let emit = emit.clone();
         show_eval_row.connect_active_notify(move |row| {
             settings.borrow_mut().show_eval_during_game = row.is_active();
+            emit();
+        });
+    }
+    {
+        let settings = Rc::clone(&settings);
+        let emit = emit.clone();
+        move_sound_row.connect_active_notify(move |row| {
+            settings.borrow_mut().move_sound = row.is_active();
             emit();
         });
     }

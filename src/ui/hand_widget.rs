@@ -8,7 +8,10 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{Snapshot, gdk, glib, gsk};
 
-use super::piece_draw::{board_colors, color_from_hex, draw_piece, draw_text_centered};
+use super::piece_draw::{
+    board_palette, color_from_hex, draw_piece, draw_text_centered, fill_rounded_gradient,
+    rounded_rect_path, stroke_rounded,
+};
 
 const PANEL_MARGIN: f32 = 3.0;
 
@@ -21,6 +24,7 @@ pub(crate) struct HandState {
     board_theme: String,
     label: String,
     interactive: bool,
+    rotated: bool,
 }
 
 struct HandSlot {
@@ -82,6 +86,15 @@ impl HandWidget {
 
     pub fn set_interactive(&self, interactive: bool) {
         self.imp().state.borrow_mut().interactive = interactive;
+    }
+
+    pub fn set_rotated(&self, rotated: bool) {
+        let mut state = self.imp().state.borrow_mut();
+        if state.rotated != rotated {
+            state.rotated = rotated;
+            drop(state);
+            self.queue_draw();
+        }
     }
 
     pub fn set_themes(&self, board_theme: &str, piece_theme: &str) {
@@ -238,56 +251,62 @@ mod imp {
             let obj = self.obj();
             let state = self.state.borrow();
             let layout = obj.layout();
-            let (board_bg, line_color, _) = board_colors(&state.board_theme);
-            let (panel_bg, border_color) = match state.board_theme.as_str() {
-                "light" => (color_from_hex("#ead9b3"), line_color),
-                "dark" => (color_from_hex("#80603f"), line_color),
-                _ => (board_bg, line_color),
-            };
+            let palette = board_palette(&state.board_theme);
 
-            let shadow = graphene::Rect::new(
-                layout.panel_x + 2.0,
-                layout.panel_y + 4.0,
-                layout.panel_w,
-                layout.panel_h,
-            );
-            snapshot.append_color(&color_from_hex("rgba(0, 0, 0, 0.16)"), &shadow);
             let panel = graphene::Rect::new(
                 layout.panel_x,
                 layout.panel_y,
                 layout.panel_w,
                 layout.panel_h,
             );
-            snapshot.append_color(&panel_bg, &panel);
-            let border = rect_outline(panel);
-            snapshot.append_stroke(&border, &gsk::Stroke::new(1.4), &border_color);
-
-            let label_rect = graphene::Rect::new(
-                layout.label_x,
-                layout.panel_y + 4.0,
-                layout.label_w - 4.0,
-                (layout.panel_h - 8.0).max(1.0),
+            let panel_radius = (layout.panel_h * 0.24).clamp(8.0, 18.0);
+            let shadow_rect =
+                graphene::Rect::new(panel.x(), panel.y() + 2.0, panel.width(), panel.height());
+            let shadow_path = rounded_rect_path(&shadow_rect, panel_radius);
+            snapshot.append_fill(&shadow_path, gsk::FillRule::Winding, &palette.shadow);
+            fill_rounded_gradient(
+                snapshot,
+                &panel,
+                panel_radius,
+                &palette.panel_top,
+                &palette.panel_bottom,
             );
-            snapshot.append_color(&border_color, &label_rect);
+            stroke_rounded(snapshot, &panel, panel_radius, 1.2, &palette.panel_border);
+
+            let chip_h = (layout.panel_h * 0.64).clamp(20.0, 38.0);
+            let chip_w = (layout.label_w - 6.0).max(32.0);
+            let chip = graphene::Rect::new(
+                layout.label_x,
+                layout.panel_y + (layout.panel_h - chip_h) / 2.0,
+                chip_w,
+                chip_h,
+            );
+            fill_rounded_gradient(
+                snapshot,
+                &chip,
+                chip_h / 2.0,
+                &palette.label_bg,
+                &palette.frame_bottom,
+            );
+            stroke_rounded(snapshot, &chip, chip_h / 2.0, 1.0, &palette.frame_highlight);
             let label_px = (layout.piece * 0.34).clamp(11.0, 15.0);
             draw_text_centered(
                 snapshot,
                 &*obj,
                 graphene::Point::new(
-                    label_rect.x() + label_rect.width() / 2.0,
-                    label_rect.y() + label_rect.height() / 2.0,
+                    chip.x() + chip.width() / 2.0,
+                    chip.y() + chip.height() / 2.0,
                 ),
                 &state.label,
                 label_px,
-                &color_from_hex("#f8f0de"),
+                &palette.label_fg,
                 true,
             );
 
-            let Some(color) = state.color else {
+            if state.color.is_none() {
                 return;
-            };
+            }
             if layout.slots.is_empty() {
-                let text = "(no pieces)";
                 draw_text_centered(
                     snapshot,
                     &*obj,
@@ -295,65 +314,70 @@ mod imp {
                         layout.empty_x + 64.0,
                         layout.panel_y + layout.panel_h / 2.0,
                     ),
-                    text,
+                    "(no pieces)",
                     (layout.piece * 0.28).clamp(10.0, 14.0),
-                    &border_color,
+                    &palette.coordinate,
                     false,
                 );
                 return;
             }
             for slot in &layout.slots {
-                let rect = graphene::Rect::new(slot.x, slot.y, slot.piece, slot.piece);
-                if state.selected == Some(slot.idx) {
-                    let highlight = color_from_hex("rgba(48, 136, 240, 0.26)");
-                    snapshot.append_color(&highlight, &rect);
+                let selected = state.selected == Some(slot.idx);
+                if selected {
+                    let highlight = graphene::Rect::new(
+                        slot.x - 2.0,
+                        slot.y - 2.0,
+                        slot.piece + 4.0,
+                        slot.piece + 4.0,
+                    );
+                    let path = rounded_rect_path(&highlight, slot.piece * 0.14);
+                    snapshot.append_fill(&path, gsk::FillRule::Winding, &palette.selected_fill);
+                    snapshot.append_stroke(&path, &gsk::Stroke::new(1.6), &palette.selected_stroke);
                 }
+                let rect = graphene::Rect::new(slot.x, slot.y, slot.piece, slot.piece);
                 let kind = HAND_ORDER[slot.idx];
                 draw_piece(
                     snapshot,
                     &*obj,
                     rect,
                     kind,
-                    color,
                     &state.piece_theme,
-                    state.selected == Some(slot.idx),
+                    selected,
+                    state.rotated,
+                    &palette,
                 );
                 let count = state.counts[slot.idx];
                 if count > 1 {
                     let text = format!("×{count}");
                     let count_px = (slot.piece * 0.34).clamp(10.0, 14.0);
-                    let count_color = if state.board_theme == "dark" {
-                        color_from_hex("#f8f0de")
+                    let center_x = slot.x + slot.piece + (slot.width - slot.piece) / 2.0;
+                    let center_y = slot.y + slot.piece * 0.5;
+                    let pill_h = (count_px * 1.45).max(14.0);
+                    let pill_w = (count_px * 0.62 * text.chars().count() as f32 + 8.0).max(pill_h);
+                    let pill = graphene::Rect::new(
+                        center_x - pill_w / 2.0,
+                        center_y - pill_h / 2.0,
+                        pill_w,
+                        pill_h,
+                    );
+                    let path = rounded_rect_path(&pill, pill_h / 2.0);
+                    let pill_bg = if state.board_theme == "dark" {
+                        color_from_hex("rgba(0, 0, 0, 0.35)")
                     } else {
-                        color_from_hex("#5a2318")
+                        color_from_hex("rgba(60, 35, 10, 0.18)")
                     };
+                    snapshot.append_fill(&path, gsk::FillRule::Winding, &pill_bg);
                     draw_text_centered(
                         snapshot,
                         &*obj,
-                        graphene::Point::new(
-                            slot.x + slot.piece + (slot.width - slot.piece) / 2.0,
-                            slot.y + slot.piece / 2.0,
-                        ),
+                        graphene::Point::new(center_x, center_y),
                         &text,
                         count_px,
-                        &count_color,
+                        &palette.count_fg,
                         true,
                     );
                 }
             }
         }
     }
-}
-
-fn rect_outline(rect: graphene::Rect) -> gsk::Path {
-    let builder = gsk::PathBuilder::new();
-    builder.move_to(rect.x() + 1.0, rect.y() + 1.0);
-    builder.line_to(rect.x() + rect.width() - 1.0, rect.y() + 1.0);
-    builder.line_to(
-        rect.x() + rect.width() - 1.0,
-        rect.y() + rect.height() - 1.0,
-    );
-    builder.line_to(rect.x() + 1.0, rect.y() + rect.height() - 1.0);
-    builder.close();
-    builder.to_path()
 }

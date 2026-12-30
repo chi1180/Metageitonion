@@ -1,7 +1,9 @@
 app-id: io.github.chihiro.Metageitonion
 runtime: org.gnome.Platform
-runtime-version: '49'
+runtime-version: '51'
 sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
 command: metageitonion
 
 finish-args:
@@ -16,8 +18,12 @@ finish-args:
 modules:
   - name: metageitonion
     buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/metageitonion/cargo
     build-commands:
-      - cargo build --release --offline
+      - cargo build --release --locked --offline
       - install -Dm755 target/release/metageitonion /app/bin/metageitonion
       - install -Dm644 data/io.github.chihiro.Metageitonion.desktop.in /app/share/applications/io.github.chihiro.Metageitonion.desktop
       - install -Dm644 data/io.github.chihiro.Metageitonion.metainfo.xml.in /app/share/metainfo/io.github.chihiro.Metageitonion.metainfo.xml
@@ -25,3 +31,10 @@ modules:
     sources:
       - type: dir
         path: ..
+        skip:
+          - .git
+          - .flatpak-builder
+          - .serena
+          - build-dir
+          - target
+      - cargo-sources.json

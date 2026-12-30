@@ -15,6 +15,12 @@ fn parses_usi_handshake_and_options() {
         parse_line("id author some author"),
         Some(EngineEvent::IdAuthor("some author".into()))
     );
+    assert_eq!(
+        parse_line("info string loading eval file : eval/nn.bin"),
+        Some(EngineEvent::InfoString(
+            "loading eval file : eval/nn.bin".into()
+        ))
+    );
     let opt =
         UsiOption::parse_line("option name USI_Hash type spin default 1024 min 1 max 33554432")
             .unwrap();
@@ -30,6 +36,21 @@ fn parses_usi_handshake_and_options() {
         }
     );
     assert_eq!(opt.default_value(), Some("1024".into()));
+
+    let skill =
+        UsiOption::parse_line("option name SkillLevel type spin default 20 min 0 max 20").unwrap();
+    assert_eq!(
+        skill,
+        UsiOption {
+            name: "SkillLevel".into(),
+            kind: UsiOptionKind::Spin {
+                default: 20,
+                min: 0,
+                max: 20
+            }
+        }
+    );
+    assert_eq!(skill.default_value(), Some("20".into()));
 
     let combo = UsiOption::parse_line(
         "option name Style type combo default Static search var Static search var Dynamic search",

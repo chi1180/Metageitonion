@@ -105,6 +105,15 @@ pub fn append_move(conn: &Connection, game_id: i64, record: &MoveRecord) -> Resu
     Ok(())
 }
 
+/// Delete saved moves after `keep_plies` (used when rewinding an active game).
+pub fn truncate_moves(conn: &Connection, game_id: i64, keep_plies: i64) -> Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM moves WHERE game_id=?1 AND ply>?2",
+        params![game_id, keep_plies],
+    )?;
+    Ok(())
+}
+
 pub fn finish_game(
     conn: &Connection,
     game_id: i64,
@@ -129,6 +138,12 @@ pub fn abort_game(
          WHERE id=?3",
         params![reason.map(|r| r.as_str()), now_iso(), game_id],
     )?;
+    Ok(())
+}
+
+/// 対局と紐づく指し手（ON DELETE CASCADE）を削除する。
+pub fn delete_game(conn: &Connection, id: i64) -> Result<(), DbError> {
+    conn.execute("DELETE FROM games WHERE id=?1", params![id])?;
     Ok(())
 }
 
