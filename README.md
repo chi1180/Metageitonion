@@ -1,5 +1,7 @@
 # Metageitonion
 
+[![CI](https://github.com/chi1180/Metageitonion/actions/workflows/ci.yml/badge.svg)](https://github.com/chi1180/Metageitonion/actions/workflows/ci.yml)
+
 A native GNOME shogi application for playing against USI (Universal Shogi
 Interface) engines. It is written in Rust with GTK4, libadwaita, Blueprint and
 SQLite.
