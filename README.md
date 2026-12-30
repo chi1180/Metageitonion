@@ -81,12 +81,18 @@ The Flatpak manifest is in
 It uses the GNOME runtime and SDK and vendors the Rust crates for offline
 builds.
 
+Install the builder and the Rust SDK extension matching the GNOME SDK's
+Freedesktop base (GNOME 51 uses Freedesktop 26.08):
+
 ```sh
-flatpak-builder --user --install --force-clean build-dir flatpak/io.github.chihiro.Metageitonion.yml
+flatpak install flathub org.flatpak.Builder org.freedesktop.Sdk.Extension.rust-stable//26.08
+flatpak run org.flatpak.Builder --user --install --force-clean build-dir \
+  flatpak/io.github.chihiro.Metageitonion.yml
 flatpak run io.github.chihiro.Metageitonion
 ```
 
-`flatpak-builder` and the GNOME SDK are required to build the bundle.
+If `flatpak-builder` is installed on the host, it can be invoked directly with
+the same `--user --install --force-clean` options.
 
 ## Usage
 
