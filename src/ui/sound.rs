@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use super::window::MetageitonionWindow;
 
-const MOVE_SOUND: &[u8] = include_bytes!("../../assets/sounds/move.mp3");
+const MOVE_SOUND: &[u8] = include_bytes!("../../assets/sounds/move.wav");
 
 fn move_sound_path() -> Option<PathBuf> {
     let dir = glib::user_cache_dir().join("metageitonion");
